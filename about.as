@@ -1,5 +1,5 @@
 [Setting name="ShotFlix Creator Tools Info"
-description="Shows a quick guide to the Creator Tools tabs."]
+description="Opens the guide to all three tools."]
 bool showCreatorToolsInfo = false;
 
 UI::Window@ creatorToolsInfo;
@@ -30,11 +30,11 @@ void BuildCreatorToolsInfo()
     creatorToolsInfo.SetScrolling(guide, true);
     AddCreatorToolsInfoRow("ShotFlix Creator Tools Info", 19);
     AddCreatorToolsInfoRow("Build Inspector", 17);
-    AddCreatorToolsInfoRow("Count every piece and highlight stacked duplicates across the editor. For gameplay and other special pieces, the scan also checks saved settings and finishes. Start pads and goal rings are protected. Review highlights before deleting extra copies, and use editor Undo to restore them.");
+    AddCreatorToolsInfoRow("See how many pieces are on your map. Find and Highlight marks extra copies stacked in the same spot so you can review them before deleting. It keeps one piece from each stack and protects start pads and goal rings. Use the editor's Undo to bring deleted copies back.");
     AddCreatorToolsInfoRow("Track Notes", 17);
-    AddCreatorToolsInfoRow("Open a folder for the current track or enter a track name. Save private notes locally, then choose a track and note to read, edit, copy, or delete. Deleting a track folder removes its notes after confirmation.");
+    AddCreatorToolsInfoRow("Keep private notes for each track on your computer. Open a folder for the current track or type a track name to create one. Use the saved track and note lists to find, edit, or copy a short note. Delete a single note or confirm deletion of an entire track folder.");
     AddCreatorToolsInfoRow("Prefabs", 17);
-    AddCreatorToolsInfoRow("Save a group by name and place it on other maps. Rename or delete saved entries. Select a complete group you placed this session to copy its current layout and finishes or deconstruct it into separate editable pieces in place.");
+    AddCreatorToolsInfoRow("Save selected pieces as a named build you can place on other maps. Rename or delete saved builds from your list. Select a full prefab you placed this session. Copy placed prefab makes another copy with the same layout and finishes. Deconstruct prefab brings the placed prefab back to separate pieces. Each piece stays where it is, and you can edit or move it on its own. Your saved prefab stays in the library.");
     creatorToolsInfo.ShowView(guide);
 }
 
@@ -48,7 +48,7 @@ void LayoutCreatorToolsInfo(bool opening)
     creatorToolsInfoHeight = height;
     // The native manager scales differently in smaller windows. Use the switch's
     // click position when opening and a conservative position for keyboard input.
-    float top = height * .488f;
+    float top = height * .445f;
     float mouseX, mouseY;
     if (opening && Input::MousePosition(mouseX, mouseY) &&
         mouseX >= width * .53f && mouseX <= width * .67f &&

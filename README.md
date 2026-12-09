@@ -32,6 +32,14 @@ Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Man
 
 ## Updates
 
+### 0.1.4
+
+I expanded the Settings guide in plain language so builders can find the key Inspector, Track Notes, and Prefabs actions. This release includes the ShotFlix map editor blueprint icon.
+
+### 0.1.3
+
+I added the ShotFlix map editor blueprint icon for Creator Tools.
+
 ### 0.1.2
 
 I extended duplicate detection to more editor categories and added a saved-settings check for pieces outside ordinary geometry.

@@ -1,9 +1,10 @@
 [meta]
 name = "ShotFlix Creator Tools"
-version = "0.1.2"
+version = "0.1.4"
 author = "ShotFlix"
 description = "Find stacked duplicates, keep private notes for each track, and save reusable prefabs."
 min_host = "0.38.0"
+icon = "icon.png"
 
 [script]
 files = ["main.as", "inspector.as", "notes.as", "prefabs.as", "prefab-geometry.as", "about.as"]
