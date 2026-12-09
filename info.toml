@@ -1,6 +1,6 @@
 [meta]
 name = "ShotFlix Creator Tools"
-version = "0.1.0"
+version = "0.1.2"
 author = "ShotFlix"
 description = "Find stacked duplicates, keep private notes for each track, and save reusable prefabs."
 min_host = "0.38.0"

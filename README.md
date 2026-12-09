@@ -11,7 +11,7 @@ Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings to read a gui
 ## Build Inspector
 
 - **Count pieces** displays the total for the map.
-- **Find and highlight** marks extra copies of ordinary geometry with matching classes and transforms, even when their finishes differ. Checkpoints, hazards, and other gameplay pieces are outside the duplicate check.
+- **Find and highlight** checks stacked pieces across the editor. Ordinary geometry can match even when its finishes differ. Other pieces must also match their saved settings and finishes. Start pads and goal rings are protected, and the scan skips stacks it cannot verify.
 - **Delete highlighted copies** asks for confirmation, then keeps one piece at each position. The editor's Undo restores the deletion.
 
 ## Track Notes
@@ -31,6 +31,14 @@ Select the complete group placed with Creator Tools during the current editing s
 Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Manager version, the tab you were using, and the steps that reproduce the issue.
 
 ## Updates
+
+### 0.1.2
+
+I extended duplicate detection to more editor categories and added a saved-settings check for pieces outside ordinary geometry.
+
+### 0.1.1
+
+I added the editor's glossy shapes and tubes to Find and Highlight. The Inspector now includes stacked copies of these pieces in its scan.
 
 ### 0.1.0
 

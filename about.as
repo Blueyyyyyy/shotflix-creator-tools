@@ -30,7 +30,7 @@ void BuildCreatorToolsInfo()
     creatorToolsInfo.SetScrolling(guide, true);
     AddCreatorToolsInfoRow("ShotFlix Creator Tools Info", 19);
     AddCreatorToolsInfoRow("Build Inspector", 17);
-    AddCreatorToolsInfoRow("Count every piece on the map. Find and highlight stacked copies of ordinary geometry with matching shape, position, rotation, and scale. Review the highlights before deleting extra copies. The editor's Undo restores a deletion.");
+    AddCreatorToolsInfoRow("Count every piece and highlight stacked duplicates across the editor. For gameplay and other special pieces, the scan also checks saved settings and finishes. Start pads and goal rings are protected. Review highlights before deleting extra copies, and use editor Undo to restore them.");
     AddCreatorToolsInfoRow("Track Notes", 17);
     AddCreatorToolsInfoRow("Open a folder for the current track or enter a track name. Save private notes locally, then choose a track and note to read, edit, copy, or delete. Deleting a track folder removes its notes after confirmation.");
     AddCreatorToolsInfoRow("Prefabs", 17);

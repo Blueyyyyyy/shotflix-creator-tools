@@ -15,6 +15,7 @@ bool IsOrdinaryGeometry(const string &in kind)
 {
     return kind.findFirst("BP_Ramp_") == 0 || kind.findFirst("BP_Prim_") == 0 ||
            kind.findFirst("BP_Track_") == 0 || kind.findFirst("BP_Pipe_") == 0 ||
+           kind.findFirst("BP_GlossyRed_") == 0 ||
            kind.findFirst("Bevel_Rail") == 0 || kind == "MP_FlatGlassPlane_C";
 }
 
@@ -24,7 +25,7 @@ bool CanRecreatePrefabClass(const string &in kind)
     // Keep the narrower duplicate-deletion rules separate.
     return IsOrdinaryGeometry(kind) ||
            kind.findFirst("Bevel_") == 0 || kind.findFirst("BP_Bevel_") == 0 ||
-           kind.findFirst("BP_Bowl_") == 0 || kind.findFirst("BP_GlossyRed_") == 0 ||
+           kind.findFirst("BP_Bowl_") == 0 ||
            kind.findFirst("MP_RoundedGlassPlane") == 0 ||
            kind.findFirst("MP_SM_") == 0 || kind.findFirst("MP_ShallowBowl") == 0 ||
            kind == "MP_TunnelHalf_C" || kind == "MP_RoundedBumper_C" ||
