@@ -1,10 +1,10 @@
 [meta]
 name = "ShotFlix Creator Tools"
-version = "0.1.4"
+version = "0.1.8"
 author = "ShotFlix"
-description = "Find stacked duplicates, keep private notes for each track, and save reusable prefabs."
-min_host = "0.38.0"
+description = "Drag to select map pieces, find stacked duplicates, keep private track notes, and save reusable prefabs."
+min_host = "0.39.0"
 icon = "icon.png"
 
 [script]
-files = ["main.as", "inspector.as", "notes.as", "prefabs.as", "prefab-geometry.as", "about.as"]
+files = ["main.as", "inspector.as", "notes.as", "prefabs.as", "prefab-geometry.as", "about.as", "box-select.as", "box-select-view.as", "box-select-bounds.as"]

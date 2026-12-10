@@ -37,10 +37,17 @@ void Main()
     @inspectorTab = kit.AddButton("Build Inspector");
     @notesTab = kit.AddButton("Track Notes");
     @prefabTab = kit.AddButton("Prefabs");
+    @boxSelectButton = kit.AddIconButton(Plugins::Folder() + "box-select.png");
+    boxSelectButton.SetSize(36, 30);
+    boxSelectButton.SetTooltip("Box Select");
     kit.NewRow();
+    BuildBoxSelectHeader();
 
     inspectorPage = kit.StartView();
+    kit.SetScrolling(inspectorPage, true);
+    kit.SetCardStyle(kit.StartCard(false), 0, 0, 0, 0, 0, 0);
     BuildInspectorPage();
+    kit.EndCard();
     notesPage = kit.StartView();
     kit.SetScrolling(notesPage, true);
     // Give gaps between the widgets a hit target inside the scroll box.
@@ -51,6 +58,11 @@ void Main()
     kit.SetScrolling(prefabPage, true);
     kit.SetCardStyle(kit.StartCard(false), 0, 0, 0, 0, 0, 0);
     BuildPrefabPage();
+    kit.EndCard();
+    boxSelectPage = kit.StartView();
+    kit.SetScrolling(boxSelectPage, true);
+    kit.SetCardStyle(kit.StartCard(false), 0, 0, 0, 0, 0, 0);
+    BuildBoxSelectPage();
     kit.EndCard();
     ShowKitPage(inspectorPage);
     kit.visible = false;
@@ -68,7 +80,11 @@ void Main()
 
 void ShowKitPage(int page)
 {
+    if (currentPage == boxSelectPage && page != boxSelectPage) ReleaseBoxSelectView();
     currentPage = page;
+    boxSelectStart.visible = page == boxSelectPage;
+    boxSelectClearFilters.visible = page == boxSelectPage;
+    boxSelectStatus.visible = page == boxSelectPage && boxSelectStatus.text != "";
     kit.ShowView(page);
 }
 
@@ -91,6 +107,7 @@ void Update(float dt)
     if (map != lastKitMap)
     {
         lastKitMap = map;
+        ResetBoxSelect();
         ResetPrefabPage();
         placedCreatorPrefabs.resize(0);
         ResetLooseReplacement();
@@ -99,6 +116,11 @@ void Update(float dt)
     if (looseReplacementActive)
     {
         if (CanEditPrefabs(editing)) UpdateLooseReplacement();
+        return;
+    }
+    if (boxSelectActive)
+    {
+        UpdateBoxSelectDrag(editing);
         return;
     }
     bool footerClicked = openKit.Clicked();
@@ -126,6 +148,7 @@ void Update(float dt)
         kitMinimized = false;
     }
 
+    if (!editing || !kitOpen || kitMinimized) ReleaseBoxSelectView();
     if (!kitOpen || !editing)
         ResetInspector();
     bool showKit = kitOpen && !kitMinimized;
@@ -152,6 +175,12 @@ void Update(float dt)
 
     if (inspectorTab.Clicked()) ShowKitPage(inspectorPage);
     if (notesTab.Clicked()) ShowKitPage(notesPage);
+    boxSelectButton.visible = CanEditPrefabs(editing);
+    if (boxSelectButton.visible && boxSelectButton.Clicked())
+    {
+        if (boxSelectSampleClass == "") ReadBoxSample();
+        ShowKitPage(boxSelectPage);
+    }
     prefabTab.visible = editing;
     if (prefabTab.Clicked() && editing)
     {
@@ -169,4 +198,9 @@ void Update(float dt)
         UpdateInspector(editing);
     if (currentPage == notesPage)
         UpdateNotes(editing);
+    if (currentPage == boxSelectPage && CanEditPrefabs(editing))
+    {
+        UpdateBoxSelectPage(dt);
+        boxSelectStatus.visible = boxSelectStatus.text != "";
+    }
 }

@@ -245,6 +245,16 @@ bool SamePieceSelection(const array<int> &in first, const array<int> &in second)
     return orderedFirst == orderedSecond;
 }
 
+bool IsSinglePrefabGroup(const array<int> &in ids)
+{
+    if (ids.length() < 2) return false;
+    array<int> first = {ids[0]};
+    Editor::Select(first);
+    bool isGroup = SamePieceSelection(ids, Editor::Selection());
+    if (!isGroup) Editor::Select(ids);
+    return isGroup;
+}
+
 void ResetLooseReplacement()
 {
     looseReplacementActive = false;
