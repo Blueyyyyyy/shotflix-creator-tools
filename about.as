@@ -1,54 +1,72 @@
 [Setting name="ShotFlix Creator Tools Info"
-description="Shows the Creator Tools guide."]
+description="Shows the guide for Box Select, Build Inspector, Track Notes, Prefabs, Snap Pieces, and Extend Build."]
 bool showCreatorToolsInfo = false;
 
-UI::Window@ creatorToolsInfo;
-array<UI::Text@> creatorToolsInfoRows;
-float creatorToolsInfoWidth, creatorToolsInfoHeight;
+const string creatorToolsRepository = "https://github.com/Blueyyyyyy/shotflix-creator-tools";
+
+UI::Window@ builderKitInfo;
+UI::Button@ creatorToolsDemos;
+array<UI::Text@> builderKitInfoRows;
+float builderKitInfoWidth, builderKitInfoHeight;
 
 void AddCreatorToolsInfoRow(const string &in text, int size = 15)
 {
-    UI::Text@ label = creatorToolsInfo.AddText(text, size);
+    UI::Text@ label = builderKitInfo.AddText(text, size);
     label.SetColor(1, 1, 1, 1);
     label.SetWrap(true);
-    creatorToolsInfoRows.insertLast(label);
-    creatorToolsInfo.NewRow();
+    builderKitInfoRows.insertLast(label);
+    builderKitInfo.NewRow();
 }
 
 void BuildCreatorToolsInfo()
 {
-    @creatorToolsInfo = UI::CreateWindow();
-    creatorToolsInfo.SetBlocksClicks(false);
-    creatorToolsInfo.SetPadding(14, 12);
-    creatorToolsInfo.SetRowGap(5);
-    creatorToolsInfo.SetBackground(.014f, .018f, .025f, .97f);
-    creatorToolsInfo.SetCornerRadius(12);
-    creatorToolsInfo.zOrder = 900;
-    creatorToolsInfo.visible = false;
+    @builderKitInfo = UI::CreateWindow();
+    builderKitInfo.SetBlocksClicks(false);
+    builderKitInfo.SetPadding(14, 12);
+    builderKitInfo.SetRowGap(5);
+    builderKitInfo.SetBackground(.014f, .018f, .025f, .97f);
+    builderKitInfo.SetCornerRadius(12);
+    builderKitInfo.zOrder = 900;
+    builderKitInfo.visible = false;
 
-    int guide = creatorToolsInfo.StartView();
-    creatorToolsInfo.SetScrolling(guide, true);
+    builderKitInfo.StartHeader();
     AddCreatorToolsInfoRow("ShotFlix Creator Tools Info", 19);
+    @creatorToolsDemos = builderKitInfo.AddButton("Video Demonstrations at: GitHub");
+    creatorToolsDemos.SetTooltip(creatorToolsRepository);
+    builderKitInfo.NewRow();
+
+    int guide = builderKitInfo.StartView();
+    builderKitInfo.SetScrolling(guide, true);
+    AddCreatorToolsInfoRow("Press F2 to open or hide Creator Tools.");
+
     AddCreatorToolsInfoRow("Box Select", 17);
-    AddCreatorToolsInfoRow("Open the dashed-square icon. In Free camera, click Draw selection box and drag with left-click. In a preset, you can drag right on the map. Drag left to right to select piece centers, or right to left to catch pieces whose edges touch the box. The live count shows how many pieces match. Choose Through pieces to include pieces behind other objects, or Visible only to look for exposed pieces using camera collision.");
-    AddCreatorToolsInfoRow("Replace selection starts fresh. Add to selection keeps your highlights and adds more pieces. Remove from selection unhighlights the pieces you box over and keeps the rest selected. Switch preset views to reach different parts of the map. Hold right-click to look around and use W, A, S, and D to travel along the track. Use a sample to filter by type, finish, height, or camera distance. Clear filters restores the defaults. Prefab groups stay together, and you can select up to 160 pieces.");
+    AddCreatorToolsInfoRow("Use the dashed-square button to draw a selection box. Drag left to right to select by piece centers, or right to left to include pieces that touch the box. The live count updates as you drag. Choose Replace, Add, or Remove to control what happens to your existing selection. Use Visible only to skip hidden pieces, or Skip room surfaces to leave walls, floors, and ceilings out. Use Free camera or a preset view. In a preset, hold right-click to look around and use W, A, S, and D to move along the track.");
+
     AddCreatorToolsInfoRow("Build Inspector", 17);
-    AddCreatorToolsInfoRow("See how many pieces are on your map. Find and Highlight marks extra copies stacked in the same spot so you can review them before deleting. It keeps one piece from each stack and protects start pads, checkpoints, and goal rings. Delete geometry copies together. Review gameplay and special stacks individually before deleting them. Use editor Undo to bring deleted copies back.");
+    AddCreatorToolsInfoRow("Count the pieces on your map and highlight extra copies stacked in the same spot. Review the highlights before deleting. Batch removal keeps one copy per stack and protects start pads, checkpoints, and goal rings.");
+
     AddCreatorToolsInfoRow("Track Notes", 17);
-    AddCreatorToolsInfoRow("Keep private notes for each track on your computer. Open a folder for the current track or type a track name to create one. Use the saved track and note lists to find, edit, or copy a short note. Delete a single note or confirm deletion of an entire track folder.");
+    AddCreatorToolsInfoRow("Keep private notes in folders organized by track. Open a saved folder to read, edit, copy, or delete notes. Use Copy note for short notes, or open Edit note to copy longer or multiline text.");
+
     AddCreatorToolsInfoRow("Prefabs", 17);
-    AddCreatorToolsInfoRow("Save selected pieces as a named build you can place on other maps. Rename or delete saved builds from your list. Select one complete prefab group already on the map. Copy placed prefab makes another copy with the same layout and finishes. Deconstruct prefab separates a prefab placed with Creator Tools during this editing session. Each piece stays where it is, and you can edit or move it on its own. Your saved prefab stays in the library.");
-    creatorToolsInfo.ShowView(guide);
+    AddCreatorToolsInfoRow("Save a group by name and place it on any map with its existing finishes. Rename or delete saved entries, or use Copy placed prefab to make another copy. Use Deconstruct prefab to separate a placed prefab into individual pieces while keeping each piece in place. Use Return Deconstruct to Solid State to group those pieces again.");
+
+    AddCreatorToolsInfoRow("Snap Pieces", 17);
+    AddCreatorToolsInfoRow("Set the piece you want to keep fixed as the anchor. Select the pieces to move and preview how the riding edges will line up before you apply the snap. Use Rotate to preview another orientation at the join. Select the piece with its anchor to try a different connection.");
+
+    AddCreatorToolsInfoRow("Extend Build", 17);
+    AddCreatorToolsInfoRow("Select the pieces you want to reuse and choose how many to add. Compare up to three layouts. Keep the spacing from your selection, close the gaps with Snap Preview, or bring them back with Restore Spacing. After placing the preview, use Remove Only What Was Added to clear the latest extension.");
+    builderKitInfo.ShowView(guide);
 }
 
 void LayoutCreatorToolsInfo(bool opening)
 {
     float width, height;
-    if (!UI::ScreenSize(width, height) || (!opening && width == creatorToolsInfoWidth && height == creatorToolsInfoHeight))
+    if (!UI::ScreenSize(width, height) || (!opening && width == builderKitInfoWidth && height == builderKitInfoHeight))
         return;
 
-    creatorToolsInfoWidth = width;
-    creatorToolsInfoHeight = height;
+    builderKitInfoWidth = width;
+    builderKitInfoHeight = height;
     // The native manager scales differently in smaller windows. Use the switch's
     // click position when opening and a conservative position for keyboard input.
     float top = height * .488f;
@@ -60,9 +78,9 @@ void LayoutCreatorToolsInfo(bool opening)
         top = mouseY + height * .06f;
 
     float panelWidth = width * .436f;
-    creatorToolsInfo.SetRect(width * .364f, top, panelWidth, height * .848f - top);
-    for (uint i = 0; i < creatorToolsInfoRows.length(); i++)
-        creatorToolsInfoRows[i].SetWidth(panelWidth - 44);
+    builderKitInfo.SetRect(width * .364f, top, panelWidth, height * .848f - top);
+    for (uint i = 0; i < builderKitInfoRows.length(); i++)
+        builderKitInfoRows[i].SetWidth(panelWidth - 44);
 }
 
 void UpdateCreatorToolsInfo()
@@ -70,9 +88,12 @@ void UpdateCreatorToolsInfo()
     bool managerShown = Plugins::ManagerShown();
     bool showInfo = managerShown && showCreatorToolsInfo;
     if (showInfo)
-        LayoutCreatorToolsInfo(!creatorToolsInfo.visible);
-    if (creatorToolsInfo.visible != showInfo)
-        creatorToolsInfo.visible = showInfo;
+    {
+        LayoutCreatorToolsInfo(!builderKitInfo.visible);
+        if (creatorToolsDemos.Clicked()) Host::OpenUrl(creatorToolsRepository);
+    }
+    if (builderKitInfo.visible != showInfo)
+        builderKitInfo.visible = showInfo;
     if (!managerShown && showCreatorToolsInfo)
     {
         showCreatorToolsInfo = false;

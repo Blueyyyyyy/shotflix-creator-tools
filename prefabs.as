@@ -1,20 +1,63 @@
-const uint maxDeconstructSelection = 128;
-const string materialPrefabPrefix = "ShotFlix_CreatorTools_";
-const string temporaryMaterialPrefix = "ShotFlix_CTTemp_";
-UI::Dropdown@ materialPrefabList;
-UI::TextInput@ materialPrefabName, selectionPrefabName;
-UI::Text@ materialPrefabInfo, materialPrefabStatus;
+UI::Button@ returnDeconstructedPrefab;
+array<int> lastDeconstructedPieces;
+bool prefabListLoaded;
+string lastDeconstructedName;
+int deconstructedMap = -1;
+
+void RememberDeconstruction(const array<int> &in pieces, const string &in group)
+{
+    lastDeconstructedPieces = pieces;
+    lastDeconstructedName = group == "" ? "RestoredPrefab" : group;
+    deconstructedMap = Host::MapNumber();
+}
+
+bool CanReturnDeconstructedPrefab(const array<int> &in selection)
+{
+    if (deconstructedMap != Host::MapNumber() || lastDeconstructedPieces.isEmpty()) return false;
+    for (uint i = 0; i < selection.length(); i++)
+        if (lastDeconstructedPieces.find(selection[i]) < 0) return false;
+    for (uint i = 0; i < lastDeconstructedPieces.length(); i++)
+        if (Editor::PieceClass(lastDeconstructedPieces[i]) == "") return false;
+    return true;
+}
+
+void ReturnDeconstructedPrefab(const array<int> &in selection)
+{
+    Editor::Select(lastDeconstructedPieces);
+    if (!SamePieceSelection(lastDeconstructedPieces, Editor::Selection()))
+    {
+        Editor::Select(selection);
+        prefabStatus.text = "Some pieces are grouped with other assets. Select the original pieces before regrouping.";
+        return;
+    }
+    if (!Editor::GroupSelection(lastDeconstructedName))
+    {
+        Editor::Select(selection);
+        prefabStatus.text = "Ballest could not regroup the deconstructed pieces.";
+        return;
+    }
+    RememberPlacedCreatorPrefab(lastDeconstructedPieces);
+    lastDeconstructedPieces.resize(0);
+    prefabStatus.text = "Returned the prefab to solid state.";
+}
+
+const uint maxDeconstructPieces = 128;
+const string creatorPrefabPrefix = "ShotFlix_CreatorTools_";
+const string temporaryCreatorPrefix = "ShotFlix_CTTemp_";
+UI::Dropdown@ prefabList;
+UI::TextInput@ prefabName, selectionPrefabName;
+UI::Text@ prefabInfo, prefabStatus;
 UI::Button@ beginSelectionSave, confirmSelectionSave, cancelSelectionSave;
-UI::Button@ placeCreatorPrefab, renameCreatorPrefab, deleteCreatorPrefab;
-UI::Button@ confirmCreatorPrefabDelete, cancelCreatorPrefabDelete;
-UI::Button@ copyPlacedCreatorPrefab, deconstructCreatorPrefab;
+UI::Button@ placePrefab, renamePrefab, deletePrefab;
+UI::Button@ confirmPrefabDelete, cancelPrefabDelete;
+UI::Button@ copyPlacedPrefab, deconstructPrefab;
 class PlacedCreatorPrefab
 {
     array<int> pieces;
 }
 array<PlacedCreatorPrefab> placedCreatorPrefabs;
-array<string> materialPrefabs;
-string pendingCreatorPrefabDelete;
+array<string> creatorPrefabs;
+string pendingPrefabDelete;
 bool namingSelectionPrefab;
 
 void BuildPrefabPage()
@@ -29,38 +72,42 @@ void BuildPrefabPage()
     @cancelSelectionSave = kit.AddButton("Cancel save");
     kit.NewRow();
     KitText("Saved prefabs", 18);
-    @materialPrefabList = kit.AddDropdown(458);
+    @prefabList = kit.AddDropdown(458);
     kit.NewRow();
-    @materialPrefabInfo = KitText("");
-    @placeCreatorPrefab = kit.AddButton("Place prefab");
+    @prefabInfo = KitText("");
+    @placePrefab = kit.AddButton("Place prefab");
     kit.NewRow();
-    @materialPrefabName = kit.AddTextInput(458, "New prefab name", 15);
-    materialPrefabName.clearOnSubmit = false;
+    @prefabName = kit.AddTextInput(458, "New prefab name", 15);
+    prefabName.clearOnSubmit = false;
     kit.NewRow();
-    @renameCreatorPrefab = kit.AddButton("Rename prefab");
-    @deleteCreatorPrefab = kit.AddButton("Delete prefab");
-    @confirmCreatorPrefabDelete = kit.AddButton("Confirm delete prefab");
-    @cancelCreatorPrefabDelete = kit.AddButton("Cancel delete");
+    @renamePrefab = kit.AddButton("Rename prefab");
+    @deletePrefab = kit.AddButton("Delete prefab");
+    @confirmPrefabDelete = kit.AddButton("Confirm delete prefab");
+    @cancelPrefabDelete = kit.AddButton("Cancel delete");
     kit.NewRow();
-    @materialPrefabStatus = KitText("", 14);
-    @copyPlacedCreatorPrefab = kit.AddButton("Copy placed prefab");
-    copyPlacedCreatorPrefab.SetTooltip("Place a copy with the selected prefab's current layout and finishes.");
-    @deconstructCreatorPrefab = kit.AddButton("Deconstruct prefab");
-    deconstructCreatorPrefab.SetTooltip("Keep every piece in place and make it independently editable.");
+    @prefabStatus = KitText("", 14);
+    @copyPlacedPrefab = kit.AddButton("Copy placed prefab");
+    copyPlacedPrefab.SetTooltip("Place a copy with the selected prefab's current layout and finishes.");
+    @deconstructPrefab = kit.AddButton("Deconstruct prefab");
+    kit.NewRow();
+    @returnDeconstructedPrefab = kit.AddButton("Return Deconstruct to Solid State");
+    returnDeconstructedPrefab.SetTooltip("Group the pieces from the most recent deconstruction in their current positions.");
+    returnDeconstructedPrefab.visible = false;
+    deconstructPrefab.SetTooltip("Keep every piece in place and make it independently editable.");
     kit.NewRow();
     ResetPrefabPage();
 }
 
 string SelectedCreatorPrefab()
 {
-    int index = materialPrefabList.selected - 1;
-    return index < 0 || uint(index) >= materialPrefabs.length() ? "" : materialPrefabs[index];
+    int index = prefabList.selected - 1;
+    return index < 0 || uint(index) >= creatorPrefabs.length() ? "" : creatorPrefabs[index];
 }
 
 string CreatorPrefabLabel(const string &in file)
 {
     string name;
-    for (uint i = materialPrefabPrefix.length(); i < file.length(); i++)
+    for (uint i = creatorPrefabPrefix.length(); i < file.length(); i++)
         name += file[i] == 95 ? " " : file.substr(i, 1);
     return name;
 }
@@ -68,39 +115,48 @@ string CreatorPrefabLabel(const string &in file)
 void ShowCreatorPrefab()
 {
     string file = SelectedCreatorPrefab();
-    materialPrefabName.value = file == "" ? "" : CreatorPrefabLabel(file);
+    prefabName.value = file == "" ? "" : CreatorPrefabLabel(file);
     int pieces = file == "" ? -1 : Json::Count(Prefabs::Read(file), "items");
-    materialPrefabInfo.text = pieces > 0 ? "" + pieces + " pieces" : "";
+    prefabInfo.text = pieces > 0 ? "" + pieces + " pieces" : "";
 }
 
 void RefreshCreatorPrefabs(const string &in selected = "")
 {
     array<string>@ files = Prefabs::List();
-    materialPrefabs.resize(0);
+    array<string> saved;
     for (uint i = 0; i < files.length(); i++)
-        if (files[i].findFirst(materialPrefabPrefix) == 0) materialPrefabs.insertLast(files[i]);
-    materialPrefabList.ClearOptions();
-    materialPrefabList.AddOption(materialPrefabs.isEmpty() ? "No saved prefabs" : "Choose a saved prefab");
-    for (uint i = 0; i < materialPrefabs.length(); i++)
-        materialPrefabList.AddOption(CreatorPrefabLabel(materialPrefabs[i]));
-    materialPrefabList.selected = materialPrefabs.find(selected) + 1;
+        if (files[i].findFirst(creatorPrefabPrefix) == 0) saved.insertLast(files[i]);
+    int index = saved.find(selected) + 1;
+    if (prefabListLoaded && saved == creatorPrefabs && prefabList.selected == index) return;
+    bool listChanged = !prefabListLoaded || saved != creatorPrefabs;
+    prefabListLoaded = true;
+    if (listChanged)
+    {
+        creatorPrefabs = saved;
+        prefabList.ClearOptions();
+        prefabList.AddOption(creatorPrefabs.isEmpty() ? "No saved prefabs" : "Choose a saved prefab");
+        for (uint i = 0; i < creatorPrefabs.length(); i++)
+            prefabList.AddOption(CreatorPrefabLabel(creatorPrefabs[i]));
+    }
+    if (prefabList.selected != index) prefabList.selected = index;
     ShowCreatorPrefab();
 }
 
 void ResetPrefabPage()
 {
-    pendingCreatorPrefabDelete = "";
+    pendingPrefabDelete = "";
     namingSelectionPrefab = false;
     selectionPrefabName.value = "";
     selectionPrefabName.visible = false;
     confirmSelectionSave.visible = false;
     cancelSelectionSave.visible = false;
-    materialPrefabStatus.text = "";
-    materialPrefabInfo.text = "";
-    materialPrefabName.value = "";
-    materialPrefabList.selected = 0;
-    copyPlacedCreatorPrefab.visible = false;
-    deconstructCreatorPrefab.visible = false;
+    prefabStatus.text = "";
+    prefabInfo.text = "";
+    prefabName.value = "";
+    prefabList.selected = 0;
+    copyPlacedPrefab.visible = false;
+    deconstructPrefab.visible = false;
+    returnDeconstructedPrefab.visible = false;
 }
 
 void RememberPlacedCreatorPrefab(const array<int> &in pieces)
@@ -118,26 +174,39 @@ int SelectedPlacedCreatorPrefab(const array<int> &in selection)
     return -1;
 }
 
+bool ReadPrefabCopyPoses(const array<int> &in ids, array<PiecePose> &out poses)
+{
+    poses.resize(ids.length());
+    for (uint i = 0; i < ids.length(); i++)
+    {
+        if (!ReadPiecePose(ids[i], poses[i])) return false;
+        string kind = poses[i].kind;
+        if (!CanRecreatePrefabClass(kind) && (kind != "BP_Spline_C" || Editor::CurveData(ids[i]) == ""))
+            return false;
+    }
+    return true;
+}
+ 
 void CopyPlacedCreatorPrefab(const array<int> &in selection)
 {
-    array<PrefabPiece> sourcePoses, copyPoses;
-    if (!IsSinglePrefabGroup(selection) || !ReadPrefabPieces(selection, sourcePoses))
+    array<PiecePose> sourcePoses, copyPoses;
+    if (!IsSinglePrefabGroup(selection) || !ReadPrefabCopyPoses(selection, sourcePoses))
     {
-        materialPrefabStatus.text = "Select one placed prefab made of supported pieces to copy it.";
+        prefabStatus.text = "Select one placed prefab made of supported pieces to copy it.";
         return;
     }
-    string file = NewCreatorPrefabName(temporaryMaterialPrefix), reply;
+    string file = NewCreatorPrefabName(temporaryCreatorPrefix), reply;
     string original = ReadPlacedSnapshot(file, selection.length());
     if (original == "")
     {
-        DeleteTemporaryPrefab(file);
-        materialPrefabStatus.text = "Ballest could not read the selected prefab.";
+        FinishTemporaryPrefab(file, "");
+        prefabStatus.text = "Ballest could not read the selected prefab.";
         return;
     }
     array<int>@ copies = Prefabs::Spawn(file, reply);
     string copied = copies.length() == selection.length() ? ReadPlacedSnapshot(file, copies.length()) : "";
     bool verified = SamePrefabItemStates(original, copied);
-    if (verified && ReadPrefabPieces(copies, copyPoses))
+    if (verified && ReadPrefabCopyPoses(copies, copyPoses))
     {
         double x = 0, y = 0, z = 0;
         for (uint i = 0; i < sourcePoses.length(); i++)
@@ -156,8 +225,8 @@ void CopyPlacedCreatorPrefab(const array<int> &in selection)
         if (!copies.isEmpty()) DeletePrefabPieces(copies);
         Editor::Select(selection);
     }
-    DeleteTemporaryPrefab(file);
-    materialPrefabStatus.text = verified ? "Copied " + copies.length() + " pieces with their current finishes." :
+    FinishTemporaryPrefab(file, "");
+    prefabStatus.text = verified ? "Copied " + copies.length() + " pieces with their current finishes." :
         "Could not verify the copied layout and finishes. The original prefab remains in place.";
 }
 
@@ -185,7 +254,7 @@ string CreatorPrefabFilename(const string &in label)
         name += label.substr(i, 1);
         space = false;
     }
-    string newFile = materialPrefabPrefix + name;
+    string newFile = creatorPrefabPrefix + name;
     return name.isEmpty() || !Prefabs::ValidName(newFile) ? "" : newFile;
 }
 
@@ -199,10 +268,10 @@ bool CreatorPrefabNameTaken(const string &in file)
 
 string CreatorPrefabNameHelp()
 {
-    return "Enter 1-" + (64 - materialPrefabPrefix.length()) + " characters. Use letters, numbers, spaces, hyphens, or underscores.";
+    return "Enter 1-" + (64 - creatorPrefabPrefix.length()) + " characters. Use letters, numbers, spaces, hyphens, or underscores.";
 }
 
-string NewCreatorPrefabName(const string &in prefix = materialPrefabPrefix)
+string NewCreatorPrefabName(const string &in prefix = creatorPrefabPrefix)
 {
     array<string>@ existing = Prefabs::List();
     string stem = prefix + uint64(Host::Time() * 1000.0);
@@ -226,7 +295,7 @@ bool ValidatePrefabSelection()
 {
     uint count = Editor::Selection().length();
     if (count >= 2 && count <= 4096) return true;
-    materialPrefabStatus.text = "Select 2 to 4,096 pieces to save a prefab.";
+    prefabStatus.text = "Select 2 to 4,096 pieces to save a prefab.";
     return false;
 }
 
@@ -237,19 +306,19 @@ void SaveSelectionPrefab(const string &in label)
     string file = CreatorPrefabSaveFilename(label, reason);
     if (file == "")
     {
-        materialPrefabStatus.text = reason;
+        prefabStatus.text = reason;
         return;
     }
     if (!Prefabs::Save(file, false, reply))
     {
-        materialPrefabStatus.text = "Couldn't save this selection as a prefab.";
+        prefabStatus.text = "Couldn't save this selection as a prefab.";
         Log::Info(reply);
         return;
     }
     namingSelectionPrefab = false;
     selectionPrefabName.value = "";
     RefreshCreatorPrefabs(file);
-    materialPrefabStatus.text = "Saved prefab: " + CreatorPrefabLabel(file) + ".";
+    prefabStatus.text = "Saved prefab: " + CreatorPrefabLabel(file) + ".";
 }
 
 void RenameSavedCreatorPrefab(const string &in oldFile, const string &in label)
@@ -257,56 +326,56 @@ void RenameSavedCreatorPrefab(const string &in oldFile, const string &in label)
     string newFile = CreatorPrefabFilename(label);
     if (newFile == "")
     {
-        materialPrefabStatus.text = CreatorPrefabNameHelp();
+        prefabStatus.text = CreatorPrefabNameHelp();
         return;
     }
     if (newFile == oldFile) return;
     if (CreatorPrefabNameTaken(newFile))
     {
-        materialPrefabStatus.text = "That prefab name is already in use.";
+        prefabStatus.text = "That prefab name is already in use.";
         return;
     }
     string data = Prefabs::Read(oldFile);
     if (data == "")
     {
         RefreshCreatorPrefabs();
-        materialPrefabStatus.text = "That prefab could not be read.";
+        prefabStatus.text = "That prefab could not be read.";
         return;
     }
     string result = Prefabs::Write(newFile, data);
     if (result != "" || Prefabs::Read(newFile) != data)
     {
         RefreshCreatorPrefabs(oldFile);
-        materialPrefabStatus.text = "Couldn't verify the renamed file. The original prefab is still saved.";
+        prefabStatus.text = "Couldn't verify the renamed file. The original prefab is still saved.";
         if (result != "") Log::Info(result);
         return;
     }
     string reply;
     bool removed = Prefabs::Delete(oldFile, reply);
     RefreshCreatorPrefabs(newFile);
-    materialPrefabStatus.text = removed ? "Renamed to " + CreatorPrefabLabel(newFile) + "." :
+    prefabStatus.text = removed ? "Renamed to " + CreatorPrefabLabel(newFile) + "." :
         "Saved as " + CreatorPrefabLabel(newFile) + ". The old file could not be removed.";
     if (!removed) Log::Info(reply);
 }
 
 void UpdatePrefabPage(bool editing)
 {
-    if (materialPrefabList.Changed())
+    if (prefabList.Changed())
     {
-        pendingCreatorPrefabDelete = "";
-        materialPrefabStatus.text = "";
+        pendingPrefabDelete = "";
+        prefabStatus.text = "";
         ShowCreatorPrefab();
     }
     string file = SelectedCreatorPrefab();
-    bool confirming = pendingCreatorPrefabDelete != "";
+    bool confirming = pendingPrefabDelete != "";
     bool hasFile = editing && file != "";
     bool canManage = hasFile && !confirming && !namingSelectionPrefab;
-    placeCreatorPrefab.visible = canManage;
-    materialPrefabName.visible = canManage;
-    renameCreatorPrefab.visible = canManage;
-    deleteCreatorPrefab.visible = canManage;
-    confirmCreatorPrefabDelete.visible = hasFile && confirming;
-    cancelCreatorPrefabDelete.visible = hasFile && confirming;
+    placePrefab.visible = canManage;
+    prefabName.visible = canManage;
+    renamePrefab.visible = canManage;
+    deletePrefab.visible = canManage;
+    confirmPrefabDelete.visible = hasFile && confirming;
+    cancelPrefabDelete.visible = hasFile && confirming;
     beginSelectionSave.visible = editing && !confirming && !namingSelectionPrefab;
     selectionPrefabName.visible = editing && namingSelectionPrefab;
     confirmSelectionSave.visible = selectionPrefabName.visible;
@@ -314,14 +383,21 @@ void UpdatePrefabPage(bool editing)
     array<int>@ selection = Editor::Selection();
     bool canUsePlaced = CanEditPrefabs(editing) && !confirming && !namingSelectionPrefab;
     int selectedPlaced = canUsePlaced ? SelectedPlacedCreatorPrefab(selection) : -1;
-    copyPlacedCreatorPrefab.visible = canUsePlaced && selection.length() >= 2 && selection.length() <= 4096;
-    deconstructCreatorPrefab.visible = selectedPlaced >= 0 && selection.length() <= maxDeconstructSelection;
-    if (copyPlacedCreatorPrefab.visible && copyPlacedCreatorPrefab.Clicked())
+    copyPlacedPrefab.visible = canUsePlaced && selection.length() >= 2 && selection.length() <= 4096;
+    deconstructPrefab.visible = selectedPlaced >= 0 && selection.length() <= maxDeconstructPieces;
+    bool canReturn = canUsePlaced && CanReturnDeconstructedPrefab(selection);
+    if (returnDeconstructedPrefab.visible != canReturn) returnDeconstructedPrefab.visible = canReturn;
+    if (canReturn && returnDeconstructedPrefab.Clicked())
+    {
+        ReturnDeconstructedPrefab(selection);
+        return;
+    }
+    if (copyPlacedPrefab.visible && copyPlacedPrefab.Clicked())
     {
         CopyPlacedCreatorPrefab(selection);
         return;
     }
-    if (deconstructCreatorPrefab.visible && deconstructCreatorPrefab.Clicked())
+    if (deconstructPrefab.visible && deconstructPrefab.Clicked())
     {
         BeginDeconstruction(selection);
         return;
@@ -331,7 +407,7 @@ void UpdatePrefabPage(bool editing)
         if (ValidatePrefabSelection())
         {
             namingSelectionPrefab = true;
-            materialPrefabStatus.text = "";
+            prefabStatus.text = "";
         }
         return;
     }
@@ -342,45 +418,45 @@ void UpdatePrefabPage(bool editing)
         {
             namingSelectionPrefab = false;
             selectionPrefabName.value = "";
-            materialPrefabStatus.text = "";
+            prefabStatus.text = "";
         }
         else if (confirmSelectionSave.Clicked() || submitted)
             SaveSelectionPrefab(submitted ? selectionPrefabName.text : selectionPrefabName.typed);
         return;
     }
     if (!hasFile) return;
-    if (cancelCreatorPrefabDelete.Clicked())
+    if (cancelPrefabDelete.Clicked())
     {
-        pendingCreatorPrefabDelete = "";
-        materialPrefabStatus.text = "";
+        pendingPrefabDelete = "";
+        prefabStatus.text = "";
         return;
     }
-    if (confirmCreatorPrefabDelete.Clicked() && pendingCreatorPrefabDelete == file)
+    if (confirmPrefabDelete.Clicked() && pendingPrefabDelete == file)
     {
-        pendingCreatorPrefabDelete = "";
+        pendingPrefabDelete = "";
         string reply;
         bool removed = Prefabs::Delete(file, reply);
         RefreshCreatorPrefabs(removed ? "" : file);
-        materialPrefabStatus.text = removed ? "Deleted " + CreatorPrefabLabel(file) + "." : "Couldn't delete the prefab file.";
+        prefabStatus.text = removed ? "Deleted " + CreatorPrefabLabel(file) + "." : "Couldn't delete the prefab file.";
         if (!removed) Log::Info(reply);
         return;
     }
     if (confirming) return;
-    if (deleteCreatorPrefab.Clicked())
+    if (deletePrefab.Clicked())
     {
-        pendingCreatorPrefabDelete = file;
-        materialPrefabStatus.text = "Permanently delete the saved prefab '" + CreatorPrefabLabel(file) + "'?";
+        pendingPrefabDelete = file;
+        prefabStatus.text = "Permanently delete the saved prefab '" + CreatorPrefabLabel(file) + "'?";
         return;
     }
-    bool submitted = materialPrefabName.Submitted();
-    if (renameCreatorPrefab.Clicked() || submitted)
-        RenameSavedCreatorPrefab(file, submitted ? materialPrefabName.text : materialPrefabName.typed);
-    if (placeCreatorPrefab.Clicked())
+    bool submitted = prefabName.Submitted();
+    if (renamePrefab.Clicked() || submitted)
+        RenameSavedCreatorPrefab(file, submitted ? prefabName.text : prefabName.typed);
+    if (placePrefab.Clicked())
     {
         string reply;
         array<int>@ pieces = Prefabs::Spawn(file, reply);
         if (!pieces.isEmpty()) RememberPlacedCreatorPrefab(pieces);
-        materialPrefabStatus.text = pieces.isEmpty() ? "Couldn't place the saved prefab." :
+        prefabStatus.text = pieces.isEmpty() ? "Couldn't place the saved prefab." :
             "Placed " + CreatorPrefabLabel(file) + " in front of the camera.";
         if (pieces.isEmpty()) Log::Info(reply);
     }

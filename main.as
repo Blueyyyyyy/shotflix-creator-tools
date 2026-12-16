@@ -5,7 +5,7 @@ int inspectorPage, notesPage, prefabPage, currentPage;
 int lastKitMap = -1;
 float kitWidth, kitHeight;
 bool kitOpen, kitMinimized;
-bool cleanTemporaryMaterials = true;
+bool cleanTemporaryPrefabs = true;
 
 UI::Text@ KitText(const string &in text, int size = 15)
 {
@@ -41,6 +41,7 @@ void Main()
     boxSelectButton.SetSize(36, 30);
     boxSelectButton.SetTooltip("Box Select");
     kit.NewRow();
+    BuildTrackTab();
     BuildBoxSelectHeader();
 
     inspectorPage = kit.StartView();
@@ -64,6 +65,13 @@ void Main()
     kit.SetCardStyle(kit.StartCard(false), 0, 0, 0, 0, 0, 0);
     BuildBoxSelectPage();
     kit.EndCard();
+    BuildTrackJoints();
+    seamPage = kit.StartView();
+    kit.SetScrolling(seamPage, true);
+    BuildSeamPage();
+    extendPage = kit.StartView();
+    kit.SetScrolling(extendPage, true);
+    BuildExtendPage();
     ShowKitPage(inspectorPage);
     kit.visible = false;
 
@@ -80,12 +88,31 @@ void Main()
 
 void ShowKitPage(int page)
 {
-    if (currentPage == boxSelectPage && page != boxSelectPage) ReleaseBoxSelectView();
+    if (currentPage == boxSelectPage && page != boxSelectPage)
+    {
+        array<int>@ selection = Editor::Selection();
+        if (selection.isEmpty())
+            @selection = boxSelectionForTabs;
+        ReleaseBoxSelectView();
+        if (!selection.isEmpty() && Editor::Selection().isEmpty()) Editor::Select(selection);
+    }
+    if ((currentPage == seamPage || currentPage == extendPage) && page != currentPage) ClearTrackPlan();
     currentPage = page;
     boxSelectStart.visible = page == boxSelectPage;
     boxSelectClearFilters.visible = page == boxSelectPage;
     boxSelectStatus.visible = page == boxSelectPage && boxSelectStatus.text != "";
     kit.ShowView(page);
+}
+
+void OpenCreatorToolsView(bool editing)
+{
+    if (!editing)
+    {
+        ShowKitPage(notesPage);
+        return;
+    }
+    if (currentPage == prefabPage) RefreshCreatorPrefabs(SelectedCreatorPrefab());
+    ShowKitPage(currentPage);
 }
 
 bool CanEditPrefabs(bool editing)
@@ -97,9 +124,9 @@ void Update(float dt)
 {
     UpdateCreatorToolsInfo();
     bool editing = Editor::IsOpen() && !Editor::IsTesting();
-    if (cleanTemporaryMaterials && CanEditPrefabs(editing))
+    if (cleanTemporaryPrefabs && CanEditPrefabs(editing))
     {
-        cleanTemporaryMaterials = false;
+        cleanTemporaryPrefabs = false;
         CleanupTemporaryCreatorPrefabs();
     }
     bool onTrack = Race::OnTrack();
@@ -108,14 +135,32 @@ void Update(float dt)
     {
         lastKitMap = map;
         ResetBoxSelect();
+        ResetTrackTools();
         ResetPrefabPage();
         placedCreatorPrefabs.resize(0);
-        ResetLooseReplacement();
+        ResetDeconstruction();
         if (editing && currentPage == prefabPage) RefreshCreatorPrefabs();
     }
-    if (looseReplacementActive)
+    if ((editing || onTrack) && !Plugins::ManagerShown() && !Editor::Typing() &&
+        !Input::Down(Input::Key(16)) && !Input::Down(Input::Key(17)) && !Input::Down(Input::Key(18)) &&
+        Input::Pressed(Input::Key(113)))
     {
-        if (CanEditPrefabs(editing)) UpdateLooseReplacement();
+        if (boxSelectActive) EndBoxSelect("Selection canceled.");
+        kitOpen = !kitOpen;
+        kitMinimized = false;
+        if (kitOpen) OpenCreatorToolsView(editing);
+        else
+        {
+            ReleaseBoxSelectView();
+            if (trackPlanMode != 0) ClearTrackPlan();
+            ResetInspector();
+        }
+        if (kit.visible != kitOpen) kit.visible = kitOpen;
+        if (minimizedKit.visible) minimizedKit.visible = false;
+    }
+    if (deconstructActive)
+    {
+        if (CanEditPrefabs(editing)) UpdateDeconstruction();
         return;
     }
     if (boxSelectActive)
@@ -129,16 +174,7 @@ void Update(float dt)
     else if (footerClicked)
     {
         kitOpen = !kitOpen && (editing || onTrack);
-        if (kitOpen)
-        {
-            if (editing)
-            {
-                if (currentPage == prefabPage) RefreshCreatorPrefabs(SelectedCreatorPrefab());
-                ShowKitPage(currentPage);
-            }
-            else
-                ShowKitPage(notesPage);
-        }
+        if (kitOpen) OpenCreatorToolsView(editing);
     }
     if (kitOpen && !kitMinimized && minimizeKit.Clicked())
         kitMinimized = true;
@@ -147,8 +183,12 @@ void Update(float dt)
         kitOpen = false;
         kitMinimized = false;
     }
+    if (!editing || !kitOpen || kitMinimized)
+    {
+        ReleaseBoxSelectView();
+        if (trackPlanMode != 0) ClearTrackPlan();
+    }
 
-    if (!editing || !kitOpen || kitMinimized) ReleaseBoxSelectView();
     if (!kitOpen || !editing)
         ResetInspector();
     bool showKit = kitOpen && !kitMinimized;
@@ -173,6 +213,7 @@ void Update(float dt)
         return;
     }
 
+    PreserveBoxSelectionForTabs(editing);
     if (inspectorTab.Clicked()) ShowKitPage(inspectorPage);
     if (notesTab.Clicked()) ShowKitPage(notesPage);
     boxSelectButton.visible = CanEditPrefabs(editing);
@@ -181,13 +222,14 @@ void Update(float dt)
         if (boxSelectSampleClass == "") ReadBoxSample();
         ShowKitPage(boxSelectPage);
     }
+    trackTab.visible = CanEditPrefabs(editing);
+    if (trackTab.visible && trackTab.Clicked()) ShowKitPage(seamPage);
     prefabTab.visible = editing;
     if (prefabTab.Clicked() && editing)
     {
         if (currentPage != prefabPage)
         {
-            ResetPrefabPage();
-            RefreshCreatorPrefabs();
+            RefreshCreatorPrefabs(SelectedCreatorPrefab());
         }
         ShowKitPage(prefabPage);
     }
@@ -203,4 +245,6 @@ void Update(float dt)
         UpdateBoxSelectPage(dt);
         boxSelectStatus.visible = boxSelectStatus.text != "";
     }
+    if ((currentPage == seamPage || currentPage == extendPage) && CanEditPrefabs(editing))
+        UpdateTrackTools();
 }

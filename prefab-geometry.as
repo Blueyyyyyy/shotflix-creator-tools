@@ -1,4 +1,4 @@
-class PrefabPiece
+class PiecePose
 {
     string kind;
     double x, y, z;
@@ -6,16 +6,20 @@ class PrefabPiece
     double sx, sy, sz;
 }
 
-bool looseReplacementActive;
-array<int> looseOriginals, looseCopies, looseExpectedSelection;
-array<PrefabPiece> loosePoses;
-string loosePrefabSnapshot;
+bool deconstructActive, deconstructVerified;
+bool looseCommitted;
+array<int> looseOriginals, looseCopies, looseExpectedSelection, loosePendingCopies;
+array<PiecePose> loosePoses, looseCopyPoses, loosePendingPoses;
+uint looseValidationIndex;
+double looseStageDX, looseStageDY, looseStageDZ;
+string deconstructGroupName, loosePrefabSnapshot, loosePendingFile;
+int looseStage, looseStartHistory;
+PiecePose loosePendingSpawn;
 
 bool IsOrdinaryGeometry(const string &in kind)
 {
     return kind.findFirst("BP_Ramp_") == 0 || kind.findFirst("BP_Prim_") == 0 ||
            kind.findFirst("BP_Track_") == 0 || kind.findFirst("BP_Pipe_") == 0 ||
-           kind.findFirst("BP_GlossyRed_") == 0 ||
            kind.findFirst("Bevel_Rail") == 0 || kind == "MP_FlatGlassPlane_C";
 }
 
@@ -25,7 +29,7 @@ bool CanRecreatePrefabClass(const string &in kind)
     // Keep the narrower duplicate-deletion rules separate.
     return IsOrdinaryGeometry(kind) ||
            kind.findFirst("Bevel_") == 0 || kind.findFirst("BP_Bevel_") == 0 ||
-           kind.findFirst("BP_Bowl_") == 0 ||
+           kind.findFirst("BP_Bowl_") == 0 || kind.findFirst("BP_GlossyRed_") == 0 ||
            kind.findFirst("MP_RoundedGlassPlane") == 0 ||
            kind.findFirst("MP_SM_") == 0 || kind.findFirst("MP_ShallowBowl") == 0 ||
            kind == "MP_TunnelHalf_C" || kind == "MP_RoundedBumper_C" ||
@@ -33,21 +37,36 @@ bool CanRecreatePrefabClass(const string &in kind)
            kind == "MP_Cone_C" || kind == "MP_Pyramid_C" || kind == "BP_Misc_Pinched1_C";
 }
 
-bool ReadPrefabPiece(int id, PrefabPiece@ piece)
+bool ReadPiecePose(int id, PiecePose@ piece)
 {
     piece.kind = Editor::PieceClass(id);
-    // Gameplay objects and links to other actors do not survive a prefab round trip.
-    return CanRecreatePrefabClass(piece.kind) && Editor::GetLocation(id, piece.x, piece.y, piece.z) &&
+    return piece.kind != "" && Editor::GetLocation(id, piece.x, piece.y, piece.z) &&
            Editor::GetRotation(id, piece.pitch, piece.yaw, piece.roll) &&
            Editor::GetScale(id, piece.sx, piece.sy, piece.sz);
 }
 
-bool ReadPrefabPieces(const array<int> &in ids, array<PrefabPiece> &out pieces)
+bool ReadRecreatablePiece(int id, PiecePose@ piece)
+{
+    return ReadPiecePose(id, piece) && (CanRecreatePrefabClass(piece.kind) ||
+           (piece.kind == "BP_Spline_C" && Json::String(Editor::CurveData(id), "bent.mesh") != ""));
+}
+
+bool ReadRecreatablePieces(const array<int> &in ids, array<PiecePose> &out pieces)
 {
     pieces.resize(ids.length());
     for (uint i = 0; i < ids.length(); i++)
-        if (!ReadPrefabPiece(ids[i], pieces[i])) return false;
+        if (!ReadRecreatablePiece(ids[i], pieces[i])) return false;
     return true;
+}
+
+bool IsSinglePrefabGroup(const array<int> &in ids)
+{
+    if (ids.length() < 2) return false;
+    array<int> first = {ids[0]};
+    Editor::Select(first);
+    bool isGroup = SamePieceSelection(ids, Editor::Selection());
+    if (!isGroup) Editor::Select(ids);
+    return isGroup;
 }
 
 int PrefabItemEnd(const string &in data, int start)
@@ -76,13 +95,108 @@ void DeletePrefabPieces(const array<int> &in ids)
     Editor::ReplacePieces(ids, noClasses, noTransforms, false);
 }
 
+bool SelectExportPair(int original, int helper)
+{
+    array<int> pair = {original, helper};
+    Editor::Select(pair);
+    array<int>@ selected = Editor::Selection();
+    return selected.length() == 2 && selected.find(original) >= 0 && selected.find(helper) >= 0;
+}
+
+string ExportSinglePrefabPiece(const string &in name, int original, const PiecePose &in piece)
+{
+    // The host exports at least two pieces. Borrow a different class for export only, then
+    // discard its record. Two identical records let the host place the requested piece.
+    array<int>@ mapPieces = Editor::Pieces();
+    int helper = -1;
+    for (uint i = 0; i < mapPieces.length(); i++)
+    {
+        string other = Editor::PieceClass(mapPieces[i]);
+        if (other == piece.kind || !IsOrdinaryGeometry(other) ||
+            !SelectExportPair(original, mapPieces[i])) continue;
+        helper = mapPieces[i];
+        break;
+    }
+    array<int> originalOnly = {original};
+    array<int>@ temporary;
+    if (helper < 0)
+    {
+        string path = "/Game/LevelEditor/PackageAssets/MultiplayerLevelEditor/ExampleObjects/BallestPieces/";
+        string asset = piece.kind == "BP_Prim_Cube_C" ? "BP_Ramp_Kicker1_Short" : "BP_Prim_Cube";
+        array<string> classes = {path + asset + "." + asset + "_C"};
+        array<double> transform = {piece.x, piece.y, piece.z, 0, 0, 0, 1, 1, 1};
+        @temporary = Editor::SpawnPieces(classes, transform, false);
+        if (temporary.length() == 1 && SelectExportPair(original, temporary[0])) helper = temporary[0];
+    }
+    string reply;
+    bool saved = helper >= 0 && Prefabs::Save(name, false, reply);
+    if (temporary !is null && temporary.length() != 0)
+    {
+        DeletePrefabPieces(temporary);
+        array<int>@ remaining = Editor::Pieces();
+        for (uint i = 0; i < temporary.length(); i++)
+            if (remaining.find(temporary[i]) >= 0)
+            {
+                if (saved) FinishTemporaryPrefab(name, "The temporary reference piece couldn't be removed.");
+                else prefabStatus.text = "The temporary reference piece couldn't be removed.";
+                Editor::Select(temporary);
+                return "";
+            }
+    }
+    Editor::Select(originalOnly);
+    if (!saved)
+    {
+        prefabStatus.text = reply == "The prefab file could not be saved." ?
+            "Ballest could not save the selected piece for copying." :
+            "Couldn't read the selected piece for copying.";
+        if (reply != "") Log::Info(reply);
+        return "";
+    }
+
+    string data = Prefabs::Read(name);
+    if (Json::Count(data, "items") > 2)
+    {
+        FinishTemporaryPrefab(name, "This selection exports additional pieces. Ungroup the pattern before copying this piece.");
+        return "";
+    }
+    int field = data.findFirst("\"items\"");
+    int list = field < 0 ? -1 : data.findFirst("[", field);
+    if (list >= 0 && Json::Count(data, "items") == 2)
+    {
+        int first = data.findFirst("{", list);
+        int firstEnd = first < 0 ? -1 : PrefabItemEnd(data, first);
+        int second = firstEnd < 0 ? -1 : data.findFirst("{", firstEnd + 1);
+        int secondEnd = second < 0 ? -1 : PrefabItemEnd(data, second);
+        string firstClass = Json::String(data, "items.0.class");
+        string secondClass = Json::String(data, "items.1.class");
+        bool useFirst = firstClass.substr(firstClass.findLast(".") + 1) == piece.kind;
+        bool useSecond = secondClass.substr(secondClass.findLast(".") + 1) == piece.kind;
+        if (secondEnd >= 0 && useFirst != useSecond)
+        {
+            string item = useFirst ? data.substr(first, firstEnd + 1 - first) :
+                                     data.substr(second, secondEnd + 1 - second);
+            // With a single target the prefab origin can sit on the piece's own pivot.
+            int location = item.findFirst("\"location\"");
+            int coordinates = location < 0 ? -1 : item.findFirst("[", location);
+            int coordinatesEnd = coordinates < 0 ? -1 : item.findFirst("]", coordinates);
+            if (coordinatesEnd >= 0)
+            {
+                item = item.substr(0, coordinates + 1) + "0,0,0" + item.substr(coordinatesEnd);
+                return data.substr(0, list + 1) + item + "," + item + data.substr(secondEnd + 1);
+            }
+        }
+    }
+    FinishTemporaryPrefab(name, "Couldn't isolate the selected piece for copying.");
+    return "";
+}
+
 double AngleDifference(double left, double right)
 {
     double difference = Math::abs(left - right) % 360.0;
     return difference > 180.0 ? 360.0 - difference : difference;
 }
 
-bool SamePrefabPose(const PrefabPiece &in original, const PrefabPiece &in copy,
+bool SamePrefabPose(const PiecePose &in original, const PiecePose &in copy,
                       double dx, double dy, double dz)
 {
     return copy.kind == original.kind &&
@@ -94,7 +208,7 @@ bool SamePrefabPose(const PrefabPiece &in original, const PrefabPiece &in copy,
            Math::abs(copy.sz - original.sz) <= .0001;
 }
 
-bool SamePrefabLayout(const array<PrefabPiece> &in originals, const array<PrefabPiece> &in copies,
+bool SamePrefabLayout(const array<PiecePose> &in originals, const array<PiecePose> &in copies,
                         double dx, double dy, double dz)
 {
     array<bool> matched(copies.length(), false);
@@ -119,16 +233,19 @@ void CleanupTemporaryCreatorPrefabs()
     for (uint i = 0; i < files.length(); i++)
     {
         const string file = files[i];
-        if (file.findFirst(temporaryMaterialPrefix) != 0 || !Prefabs::ValidName(file)) continue;
+        if (file.findFirst(temporaryCreatorPrefix) != 0 || !Prefabs::ValidName(file)) continue;
         string reply;
         if (!Prefabs::Delete(file, reply)) Log::Info(reply);
     }
 }
 
-void DeleteTemporaryPrefab(const string &in name)
+void FinishTemporaryPrefab(const string &in name, const string &in status)
 {
     string reply;
-    if (!Prefabs::Delete(name, reply)) Log::Info(reply);
+    bool removed = Prefabs::Delete(name, reply);
+    if (status != "") prefabStatus.text = status;
+    if (!removed) prefabStatus.text = status + " A temporary prefab remains: " + name + ".";
+    if (!removed) Log::Info(reply);
 }
 
 string ReadPlacedSnapshot(const string &in name, uint count)
@@ -143,31 +260,11 @@ string ReadPlacedSnapshot(const string &in name, uint count)
     return Json::Count(data, "items") == int(count) ? data : "";
 }
 
-void CancelPrefabRecreation(const array<int> &in originals, const array<int> &in spawned,
-                               const string &in prefab, const string &in reason)
+bool AlignPrefabPieces(const array<int> &in originals, const array<PiecePose> &in targets,
+                         const array<int> &in spawned, bool stageImmediately = false)
 {
-    array<int> discard;
-    for (uint i = 0; i < spawned.length(); i++)
-        if (originals.find(spawned[i]) < 0) discard.insertLast(spawned[i]);
-    if (!discard.isEmpty()) DeletePrefabPieces(discard);
-    array<int>@ remaining = Editor::Pieces();
-    for (uint i = 0; i < discard.length(); i++)
-        if (remaining.find(discard[i]) >= 0)
-        {
-            DeleteTemporaryPrefab(prefab);
-            materialPrefabStatus.text = reason + " Some temporary copies remain.";
-            return;
-        }
-    Editor::Select(originals);
-    DeleteTemporaryPrefab(prefab);
-    materialPrefabStatus.text = reason + " The originals are still in place.";
-}
-
-bool AlignPrefabPieces(const array<int> &in originals, const array<PrefabPiece> &in targets,
-                         const array<int> &in spawned)
-{
-    array<PrefabPiece> copies;
-    if (spawned.length() != targets.length() || !ReadPrefabPieces(spawned, copies))
+    array<PiecePose> copies;
+    if (spawned.length() != targets.length() || !ReadPrefabCopyPoses(spawned, copies))
         return false;
     double dx = 0, dy = 0, dz = 0;
     for (uint i = 0; i < copies.length(); i++)
@@ -186,22 +283,24 @@ bool AlignPrefabPieces(const array<int> &in originals, const array<PrefabPiece> 
     bool exactSelection = selected.length() == spawned.length();
     for (uint i = 0; i < spawned.length() && exactSelection; i++)
         exactSelection = selected.find(spawned[i]) >= 0 && originals.find(spawned[i]) < 0;
-    return exactSelection && Editor::MoveSelection(dx, dy, dz) &&
-           ReadPrefabPieces(spawned, copies) && SamePrefabLayout(targets, copies, 0, 0, 0);
-}
+    if (!exactSelection) return false;
+    if (stageImmediately)
+    {
+        // The group's editor pivot can still be stale in the spawn frame.
+        // Translate each newborn actor from its verified prefab location.
+        for (uint i = 0; i < spawned.length(); i++)
+            if (!Editor::SetLocation(spawned[i], copies[i].x + dx, copies[i].y + dy, copies[i].z + dz))
+                return false;
+        return ReadPrefabCopyPoses(spawned, copies) && SamePrefabLayout(targets, copies, 0, 0, 0);
+    }
+    if (!Editor::MoveSelection(dx, dy, dz) || !ReadPrefabCopyPoses(spawned, copies)) return false;
+    if (SamePrefabLayout(targets, copies, 0, 0, 0)) return true;
 
-bool CommitPrefabPieces(const array<int> &in originals, const array<int> &in spawned, array<int> &out finished)
-{
-    array<int> remove = originals;
-    finished = spawned;
-    DeletePrefabPieces(remove);
-    array<int>@ remaining = Editor::Pieces();
-    Editor::Select(finished);
-    for (uint i = 0; i < remove.length(); i++)
-        if (remaining.find(remove[i]) >= 0) return false;
-    for (uint i = 0; i < finished.length(); i++)
-        if (remaining.find(finished[i]) < 0) return false;
-    return true;
+    // A staged pair can leave its temporary reference on another editor proxy.
+    if (originals.length() != 1 || spawned.length() != 2) return false;
+    for (uint i = 0; i < spawned.length(); i++)
+        if (!Editor::SetLocation(spawned[i], targets[i].x, targets[i].y, targets[i].z)) return false;
+    return ReadPrefabCopyPoses(spawned, copies) && SamePrefabLayout(targets, copies, 0, 0, 0);
 }
 
 bool ReadPrefabItemStates(const string &in data, array<string> &out states)
@@ -245,45 +344,112 @@ bool SamePieceSelection(const array<int> &in first, const array<int> &in second)
     return orderedFirst == orderedSecond;
 }
 
-bool IsSinglePrefabGroup(const array<int> &in ids)
+void ResetDeconstruction()
 {
-    if (ids.length() < 2) return false;
-    array<int> first = {ids[0]};
-    Editor::Select(first);
-    bool isGroup = SamePieceSelection(ids, Editor::Selection());
-    if (!isGroup) Editor::Select(ids);
-    return isGroup;
-}
-
-void ResetLooseReplacement()
-{
-    looseReplacementActive = false;
+    deconstructActive = false;
+    deconstructVerified = false;
+    looseCommitted = false;
+    looseStage = 0;
+    looseValidationIndex = 0;
     looseOriginals.resize(0);
     looseCopies.resize(0);
     looseExpectedSelection.resize(0);
+    loosePendingCopies.resize(0);
     loosePoses.resize(0);
-    loosePrefabSnapshot = "";
+    looseCopyPoses.resize(0);
+    loosePendingPoses.resize(0);
+    loosePrefabSnapshot = loosePendingFile = "";
 }
 
-string IsolatePlacedPrefabPiece(uint index)
+bool FindStagingOffset(const array<PiecePose> &in poses,
+                       double &out offsetX, double &out offsetY, double &out offsetZ)
 {
-    PrefabPiece pose = loosePoses[index];
-    string material = Editor::GetMaterial(looseOriginals[index]);
-    string chosen, chosenState;
-    int list = loosePrefabSnapshot.findFirst("[", loosePrefabSnapshot.findFirst("\"items\""));
-    int cursor = list + 1;
-    for (uint i = 0; i < looseOriginals.length(); i++)
+    if (poses.isEmpty()) return false;
+    float width, height;
+    double x, y, z, dx, dy, dz;
+    if (!UI::ScreenSize(width, height) ||
+        !Camera::Deproject(width * .5f, height * .5f, x, y, z, dx, dy, dz)) return false;
+    double centerX = 0, centerY = 0, centerZ = 0;
+    for (uint i = 0; i < poses.length(); i++)
     {
-        int start = loosePrefabSnapshot.findFirst("{", cursor);
-        int end = start < 0 ? -1 : PrefabItemEnd(loosePrefabSnapshot, start);
+        centerX += poses[i].x;
+        centerY += poses[i].y;
+        centerZ += poses[i].z;
+    }
+    double count = poses.length();
+    centerX /= count;
+    centerY /= count;
+    centerZ /= count;
+    double depth = 0;
+    for (uint i = 0; i < poses.length(); i++)
+    {
+        PiecePose point = poses[i];
+        double along = (point.x - centerX) * dx + (point.y - centerY) * dy + (point.z - centerZ) * dz;
+        if (along > depth) depth = along;
+    }
+    const double clearance = 2400;
+    offsetX = x - dx * (depth + clearance) - centerX;
+    offsetY = y - dy * (depth + clearance) - centerY;
+    offsetZ = z - dz * (depth + clearance) - centerZ;
+    return true;
+}
+
+bool BeginDeconstruction(const array<int> &in selection)
+{
+    if (!ReadRecreatablePieces(selection, loosePoses))
+    {
+        prefabStatus.text = "At least one piece cannot be safely recreated.";
+        return false;
+    }
+    if (!FindStagingOffset(loosePoses, looseStageDX, looseStageDY, looseStageDZ))
+    {
+        prefabStatus.text = "The editor camera is unavailable. Try deconstructing again.";
+        return false;
+    }
+
+    deconstructGroupName = Editor::SelectionGroupName();
+    string file = NewCreatorPrefabName(temporaryCreatorPrefix);
+    loosePrefabSnapshot = ReadPlacedSnapshot(file, selection.length());
+    if (loosePrefabSnapshot == "")
+    {
+        prefabStatus.text = "Could not read the placed prefab.";
+        return false;
+    }
+    FinishTemporaryPrefab(file, "");
+    looseOriginals = selection;
+    Editor::Select({});
+    deconstructActive = true;
+    looseStartHistory = Editor::HistoryMoves();
+    looseExpectedSelection = Editor::Selection();
+    prefabStatus.text = "Preparing " + selection.length() + " pieces...";
+    return true;
+}
+
+string IsolatePlacedPrefabPiece(uint index, const string &in snapshot)
+{
+    PiecePose pose = loosePoses[index];
+    string material = Editor::GetMaterial(looseOriginals[index]);
+    string curve = pose.kind == "BP_Spline_C" ? Editor::CurveData(looseOriginals[index]) : "";
+    string chosen, chosenState;
+    int list = snapshot.findFirst("[", snapshot.findFirst("\"items\""));
+    int cursor = list + 1;
+    int count = Json::Count(snapshot, "items");
+    for (int i = 0; i < count; i++)
+    {
+        int start = snapshot.findFirst("{", cursor);
+        int end = start < 0 ? -1 : PrefabItemEnd(snapshot, start);
         if (end < 0) return "";
         cursor = end + 1;
         string field = "items." + i;
-        string kind = Json::String(loosePrefabSnapshot, field + ".class");
-        string finish = Json::String(loosePrefabSnapshot, field + ".meshes.0.materials.0");
-        if (kind.substr(kind.findLast(".") + 1) != pose.kind ||
-            finish.substr(finish.findLast(".") + 1) != material) continue;
-        string item = loosePrefabSnapshot.substr(start, cursor - start);
+        string kind = Json::String(snapshot, field + ".class");
+        string finish = Json::String(snapshot, field + ".meshes.0.materials.0");
+        if (kind.substr(kind.findLast(".") + 1) != pose.kind) continue;
+        if (curve != "")
+        {
+            if (Json::String(snapshot, field + ".properties.SplineData") != curve) continue;
+        }
+        else if (finish.substr(finish.findLast(".") + 1) != material) continue;
+        string item = snapshot.substr(start, cursor - start);
         int transform = item.findFirst("{", item.findFirst("\"transform\""));
         int transformEnd = transform < 0 ? -1 : PrefabItemEnd(item, transform);
         if (transformEnd < 0) return "";
@@ -301,107 +467,176 @@ string IsolatePlacedPrefabPiece(uint index)
            chosen + "," + chosen + "]}";
 }
 
-
-bool BeginDeconstruction(const array<int> &in selection)
+void CancelDeconstruction(const array<int> &in selection, const string &in message)
 {
-    if (!ReadPrefabPieces(selection, loosePoses))
+    array<int> discard = looseCopies;
+    for (uint i = 0; i < loosePendingCopies.length(); i++)
+        if (loosePendingCopies[i] >= 0) discard.insertLast(loosePendingCopies[i]);
+    if (!discard.isEmpty()) DeletePrefabPieces(discard);
+    if (loosePendingFile != "")
     {
-        materialPrefabStatus.text = "At least one piece cannot be safely deconstructed.";
-        return false;
+        string reply;
+        Prefabs::Delete(loosePendingFile, reply);
     }
-    string file = NewCreatorPrefabName(temporaryMaterialPrefix);
-    loosePrefabSnapshot = ReadPlacedSnapshot(file, selection.length());
-    if (loosePrefabSnapshot == "")
-    {
-        materialPrefabStatus.text = "Could not read the placed prefab.";
-        return false;
-    }
-    DeleteTemporaryPrefab(file);
-    looseOriginals = selection;
-    looseExpectedSelection = selection;
-    looseReplacementActive = true;
-    materialPrefabStatus.text = "Preparing " + selection.length() + " separate pieces...";
+    Editor::Select(selection);
+    ResetDeconstruction();
+    prefabStatus.text = message;
+}
+
+bool PrepareDeconstructionPiece(uint index)
+{
+    PiecePose current;
+    if (!ReadRecreatablePiece(looseOriginals[index], current) ||
+        !SamePrefabPose(loosePoses[index], current, 0, 0, 0)) return false;
+    PiecePose staged = loosePoses[index];
+    staged.x += looseStageDX;
+    staged.y += looseStageDY;
+    staged.z += looseStageDZ;
+    loosePendingPoses = {staged, staged};
+    string snapshot = IsolatePlacedPrefabPiece(index, loosePrefabSnapshot);
+    if (snapshot == "") return false;
+    loosePendingFile = NewCreatorPrefabName(temporaryCreatorPrefix);
+    return Prefabs::Write(loosePendingFile, snapshot) == "";
+}
+
+bool StageDeconstructionPiece(uint index)
+{
+    string reply;
+    loosePendingCopies = Prefabs::Spawn(loosePendingFile, reply);
+    if (loosePendingCopies.length() != 2 || !ReadPiecePose(loosePendingCopies[0], loosePendingSpawn)) return false;
+    return AlignPrefabPieces({looseOriginals[index]}, loosePendingPoses, loosePendingCopies, true);
+}
+
+bool FinishDeconstructionPiece()
+{
+    int id = loosePendingCopies[0], helper = loosePendingCopies[1];
+    DeletePrefabPieces({helper});
+    if (Editor::PieceClass(id) == "" || Editor::PieceClass(helper) != "") return false;
+
+    // Bring the retained group's pivot to the staged piece before restoring its pose.
+    PiecePose target = loosePendingPoses[0];
+    Editor::Select({id});
+    if (!SamePieceSelection({id}, Editor::Selection()) ||
+        !Editor::MoveSelection(target.x - loosePendingSpawn.x, target.y - loosePendingSpawn.y,
+                               target.z - loosePendingSpawn.z) ||
+        !Editor::SetLocation(id, target.x, target.y, target.z)) return false;
+    PiecePose actual;
+    if (!ReadRecreatablePiece(id, actual) || !SamePrefabPose(target, actual, 0, 0, 0)) return false;
+
+    FinishTemporaryPrefab(loosePendingFile, "");
+    loosePendingFile = "";
+    looseCopies.insertLast(id);
+    looseCopyPoses.insertLast(actual);
+    loosePendingCopies.resize(0);
+    looseStage = -1;
     return true;
 }
 
-int PrepareLooseCopy(uint index)
+bool StepLooseDeconstruction()
 {
-    string target = IsolatePlacedPrefabPiece(index);
-    if (target == "") return -1;
-    string name = NewCreatorPrefabName(temporaryMaterialPrefix);
-    string failure = Prefabs::Write(name, target);
-    if (failure != "")
-    {
-        Log::Info(failure);
-        return -1;
-    }
-    string reply;
-    array<int>@ spawned = Prefabs::Spawn(name, reply);
-    array<int> originals = {looseOriginals[index]};
-    array<PrefabPiece> targets = {loosePoses[index], loosePoses[index]};
-    string after;
-    if (AlignPrefabPieces(originals, targets, spawned)) after = ReadPlacedSnapshot(name, 2);
-    if (!SamePrefabItemStates(target, after))
-    {
-        CancelPrefabRecreation(originals, spawned, name, "Could not verify the separate copy.");
-        return -1;
-    }
-    array<int> discard = {spawned[1]};
-    DeletePrefabPieces(discard);
-    array<int>@ remaining = Editor::Pieces();
-    if (remaining.find(spawned[0]) < 0 || remaining.find(spawned[1]) >= 0)
-    {
-        CancelPrefabRecreation(originals, spawned, name, "Could not remove the temporary reference.");
-        return -1;
-    }
-    DeleteTemporaryPrefab(name);
-    return spawned[0];
+    uint index = looseCopies.length();
+    if (looseStage == 0) return PrepareDeconstructionPiece(index);
+    if (looseStage == 1) return StageDeconstructionPiece(index);
+    return FinishDeconstructionPiece();
 }
 
-void CancelDeconstruction(const array<int> &in selection, const string &in message)
+bool VerifyLooseDeconstruction()
 {
-    if (!looseCopies.isEmpty()) DeletePrefabPieces(looseCopies);
-    Editor::Select(selection);
-    ResetLooseReplacement();
-    materialPrefabStatus.text = message;
+    Editor::Select(looseCopies);
+    string file = NewCreatorPrefabName(temporaryCreatorPrefix);
+    string snapshot = ReadPlacedSnapshot(file, looseCopies.length());
+    FinishTemporaryPrefab(file, "");
+    Editor::Select({});
+    looseExpectedSelection = Editor::Selection();
+    return SamePrefabItemStates(loosePrefabSnapshot, snapshot);
 }
 
-void UpdateLooseReplacement()
+bool ReplacementAtTarget()
+{
+    for (uint i = 0; i < looseCopies.length(); i++)
+    {
+        double x, y, z;
+        if (!Editor::GetLocation(looseCopies[i], x, y, z) ||
+            Math::abs(x - (looseCopyPoses[i].x - looseStageDX)) > .08 ||
+            Math::abs(y - (looseCopyPoses[i].y - looseStageDY)) > .08 ||
+            Math::abs(z - (looseCopyPoses[i].z - looseStageDZ)) > .08) return false;
+    }
+    return true;
+}
+
+void UpdateDeconstruction()
 {
     array<int>@ selection = Editor::Selection();
-    if (!SamePieceSelection(selection, looseExpectedSelection))
+    if (!looseCommitted && (!SamePieceSelection(selection, looseExpectedSelection) || looseStartHistory != Editor::HistoryMoves()))
     {
-        CancelDeconstruction(selection, "Selection changed. The original pieces remain in place.");
+        CancelDeconstruction(selection, "Selection or undo history changed. The original pieces remain in place.");
         return;
     }
-
-    uint index = looseCopies.length();
-    if (index < looseOriginals.length())
+    if (looseCopies.length() < looseOriginals.length())
     {
-        PrefabPiece pose;
-        int copy = ReadPrefabPiece(looseOriginals[index], pose) &&
-                   SamePrefabPose(loosePoses[index], pose, 0, 0, 0) ? PrepareLooseCopy(index) : -1;
-        if (copy < 0)
+        if (!StepLooseDeconstruction())
         {
-            CancelDeconstruction(looseOriginals, "Could not verify every piece. The originals remain in place.");
+            CancelDeconstruction(looseOriginals, "Could not verify every piece. The original group remains.");
             return;
         }
-        looseCopies.insertLast(copy);
+        looseStage++;
+        if (!Editor::Selection().isEmpty()) Editor::Select({});
         looseExpectedSelection = Editor::Selection();
         return;
     }
-
-    array<PrefabPiece> originals, copies;
-    if (!ReadPrefabPieces(looseOriginals, originals) || !ReadPrefabPieces(looseCopies, copies) ||
-        !SamePrefabLayout(loosePoses, originals, 0, 0, 0) || !SamePrefabLayout(loosePoses, copies, 0, 0, 0))
+    if (!deconstructVerified)
     {
-        CancelDeconstruction(looseOriginals, "A piece moved or disappeared. No originals were replaced.");
+        deconstructVerified = VerifyLooseDeconstruction();
+        if (!deconstructVerified)
+            CancelDeconstruction(looseOriginals, "Could not verify the deconstructed prefab. The original group remains.");
         return;
     }
-
-    array<int> finished;
-    bool committed = CommitPrefabPieces(looseOriginals, looseCopies, finished);
-    ResetLooseReplacement();
-    materialPrefabStatus.text = committed ? "Deconstructed " + finished.length() + " pieces in place." :
-        "The deconstruction was incomplete. Use the editor's undo history to revert.";
+    if (looseValidationIndex < looseOriginals.length())
+    {
+        double until = Host::Time() + .005;
+        while (looseValidationIndex < looseOriginals.length() && Host::Time() < until)
+        {
+            uint i = looseValidationIndex;
+            PiecePose original, copy;
+            if (!ReadRecreatablePiece(looseOriginals[i], original) || !ReadRecreatablePiece(looseCopies[i], copy) ||
+                !SamePrefabPose(loosePoses[i], original, 0, 0, 0) ||
+                !SamePrefabPose(looseCopyPoses[i], copy, 0, 0, 0))
+            {
+                CancelDeconstruction(looseOriginals, "A piece moved or disappeared. No originals were replaced.");
+                return;
+            }
+            looseValidationIndex++;
+        }
+        return;
+    }
+    if (!looseCommitted)
+    {
+        Editor::Select(looseCopies);
+        if (!SamePieceSelection(looseCopies, Editor::Selection()) ||
+            !Editor::MoveSelection(-looseStageDX, -looseStageDY, -looseStageDZ) || !ReplacementAtTarget())
+        {
+            CancelDeconstruction(looseOriginals, "Could not align the replacement. The originals remain in place.");
+            return;
+        }
+        for (uint i = 0; i < looseCopyPoses.length(); i++)
+        {
+            looseCopyPoses[i].x -= looseStageDX;
+            looseCopyPoses[i].y -= looseStageDY;
+            looseCopyPoses[i].z -= looseStageDZ;
+        }
+        DeletePrefabPieces(looseOriginals);
+        looseCommitted = true;
+        return;
+    }
+    array<int> finished = looseCopies;
+    Editor::Select(finished);
+    array<int>@ remaining = Editor::Pieces();
+    remaining.sortAsc();
+    bool committed = true;
+    for (uint i = 0; i < looseOriginals.length() && committed; i++)
+        committed = !ContainsBoxPiece(remaining, looseOriginals[i]) && ContainsBoxPiece(remaining, finished[i]);
+    if (committed) RememberDeconstruction(finished, deconstructGroupName);
+    ResetDeconstruction();
+    prefabStatus.text = committed ? "Deconstructed " + finished.length() + " pieces in place." :
+        "Deconstruction was incomplete. Use the editor's undo history to revert.";
 }

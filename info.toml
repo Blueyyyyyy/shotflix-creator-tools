@@ -1,10 +1,10 @@
 [meta]
 name = "ShotFlix Creator Tools"
-version = "0.1.8"
+version = "0.1.9"
 author = "ShotFlix"
-description = "Drag to select map pieces, find stacked duplicates, keep private track notes, and save reusable prefabs."
-min_host = "0.39.0"
+description = "Box-select pieces and clean up duplicates. Organize private track notes, save and edit reusable prefabs, and snap or extend tracks with live previews."
+min_host = "0.40.1"
 icon = "icon.png"
 
 [script]
-files = ["main.as", "inspector.as", "notes.as", "prefabs.as", "prefab-geometry.as", "about.as", "box-select.as", "box-select-view.as", "box-select-bounds.as"]
+files = ["main.as", "inspector.as", "notes.as", "prefabs.as", "prefab-geometry.as", "about.as", "box-select.as", "box-select-view.as", "box-select-bounds.as", "track-seams.as", "track-catalog-joints.as", "track-tools.as"]
