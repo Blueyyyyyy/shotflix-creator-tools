@@ -4,9 +4,18 @@ I made Creator Tools for map builders in Ballest of Them All. Use it to select p
 
 ## Installation
 
-The 0.1.9 source on this branch requires Plugin Manager host 0.40.1 or later. The latest tagged release is [0.1.8](https://github.com/Blueyyyyyy/shotflix-creator-tools/tree/v0.1.8). For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
+Creator Tools 0.1.9 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
 
-Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. The 0.1.9 demos are in preparation. Turn the switch off to hide the guide.
+Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. Turn the switch off to hide the guide.
+
+## Video demos
+
+- [Box Select](#box-select)
+- [Build Inspector](#build-inspector)
+- [Track Notes](#track-notes)
+- [Prefabs](#prefabs)
+- [Snap Pieces](#snap-pieces)
+- [Extend Build](#extend-build)
 
 ## Box Select
 
@@ -23,11 +32,15 @@ By default, Box Select includes all piece types, heights, and view depths. Use *
 
 **Skip room surfaces** leaves broad walls, floors, and ceilings out of the selection. The current selection carries over when you switch from Box Select to another tool.
 
+https://github.com/user-attachments/assets/37e2ca8b-e72b-4db9-ab77-22aca38e478c
+
 ## Build Inspector
 
 - **Count pieces** displays the total for the map.
 - **Find and highlight** checks stacked pieces across the editor. Ordinary geometry can match even when its finishes differ. Other pieces must also match their saved settings and finishes. Start pads, checkpoints, and goal rings are protected, and the scan skips stacks it cannot verify.
 - **Delete highlighted copies** asks for confirmation, then keeps one piece at each position. Other confirmed stacks can be reviewed and deleted one at a time. The editor's Undo restores the deletion.
+
+https://github.com/user-attachments/assets/809819de-145c-41a6-b508-9f1d822d7004
 
 ## Track Notes
 
@@ -35,11 +48,15 @@ Choose **Use current track** or type a track name and select **Open named track*
 
 Notes are stored locally under this plugin's own ID. **Copy note** copies the title and body of a short, single-line note. For longer notes, open **Edit note** and copy the text from the field.
 
+https://github.com/user-attachments/assets/8bf94f47-1f4d-4669-a307-c424b008a625
+
 ## Prefabs
 
 Select at least two pieces, click **Save selection**, and give your prefab a name. Pick a saved entry to place it in another local map, rename it, or delete its saved file. Creator Tools keeps its own prefab library. Placing a saved prefab creates a new editor group.
 
 Select one complete prefab group on the map. **Copy placed prefab** places another copy with its current layout and existing finishes. For a saved prefab placed during this editing session, **Deconstruct prefab** makes up to 128 pieces independently editable at their current positions, rotations, and scales. Creator Tools stages the copies out of view and verifies the layout and existing finishes before replacing the group. The move arrows stay aligned to individual pieces after deconstruction. Use **Return Deconstruct to Solid State** to regroup the pieces from the latest deconstruction at their current positions.
+
+https://github.com/user-attachments/assets/4a0412f0-581b-418e-999a-08df2f3196d3
 
 ## Snap and Extend Pieces
 
@@ -49,11 +66,15 @@ Select the piece that should stay fixed and click **Set Anchor**. Select the pie
 
 Select a joined piece and click **Rotate** to preview another orientation at its current join. Select the joined piece and its anchor together to try a connection at another end. The tool uses the riding edges of supported ramps, tracks, pipes, wedges, and bent pieces to find a fit.
 
+https://github.com/user-attachments/assets/16d2bf29-2bee-478e-9e22-ab2654dddf90
+
 ### Extend Build
 
 Select pieces by hand or with **Draw selection box**, choose a piece count, and click **Preview Extension**. The tool uses the selected geometry to build a continuation. **Next Preview** cycles through up to three valid variations when they are available. Mixed selections that include shapes such as cones or cylinders can repeat their arrangement.
 
 For a spaced route, keep the gaps measured from your selection or choose **Snap Preview** to close them. **Restore Spacing** brings the gaps back before you commit. Use **Place Pieces** to add the preview and **Remove Only What Was Added** to remove the pieces from the latest extension.
+
+https://github.com/user-attachments/assets/83486345-8e17-4267-9f83-81a26900d1b8
 
 ## Bug reports
 
@@ -61,12 +82,12 @@ Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Man
 
 ## Updates
 
-### 0.1.9 development update
+### 0.1.9
 
 - Added **Snap Pieces** and **Extend Build** with riding-edge alignment, rotation at an existing join, layout previews, reversible spacing, and one-click removal of the latest extension.
 - Added **Skip room surfaces** and kept box selections when switching tools.
 - Updated prefab deconstruction to stage copies out of view, keep each piece's move pivot aligned, and regroup the latest deconstruction on request.
-- Added **F2**, updated the listing and Settings guide, and linked the guide to this repository for the upcoming demos.
+- Added **F2**, updated the listing and Settings guide, and linked the guide to the video demos in this repository.
 - Requires Plugin Manager host **0.40.1** or later. The core workflows were tested in an offscreen sandbox on **0.40.2**.
 
 ### 0.1.8
