@@ -4,7 +4,7 @@ I made Creator Tools for map builders in Ballest of Them All. Use it to select p
 
 ## Installation
 
-Creator Tools 0.1.9 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
+Creator Tools 0.1.10 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
 
 Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. Turn the switch off to hide the guide.
 
@@ -28,7 +28,7 @@ Open the dashed-square icon. In **Free camera**, click **Draw selection box**, t
 
 Use **Replace selection** to start a fresh selection when the box finds a match. Use **Add to selection** to keep the current highlights and gather pieces across multiple drags or camera views. Use **Remove from selection** to unhighlight the pieces you box over. The remaining pieces stay selected.
 
-By default, Box Select includes all piece types, heights, and view depths. Use **Use selected piece as sample** to filter by type, finish, height, or distance from the camera. **Clear filters** restores the unfiltered settings. Prefab groups stay together. Box Select skips a group if an active filter would pull excluded pieces into the result. You can select up to 160 pieces. Press **Escape** or right-click to cancel a drag.
+By default, Box Select includes all piece types, heights, and view depths. Use **Use selected piece as sample** to filter by type, finish, height, or distance from the camera. **Clear filters** restores the unfiltered settings. Prefab groups stay together. Box Select skips a group if an active filter would pull excluded pieces into the result. You can select up to 256 pieces. If the box or the resulting selection exceeds the limit, your previous selection stays highlighted. Press **Escape** or right-click to cancel a drag.
 
 **Skip room surfaces** leaves broad walls, floors, and ceilings out of the selection. The current selection carries over when you switch from Box Select to another tool.
 
@@ -37,7 +37,7 @@ https://github.com/user-attachments/assets/37e2ca8b-e72b-4db9-ab77-22aca38e478c
 ## Build Inspector
 
 - **Count pieces** displays the total for the map.
-- **Find and highlight** checks stacked pieces across the editor. Ordinary geometry can match even when its finishes differ. Other pieces must also match their saved settings and finishes. Start pads, checkpoints, and goal rings are protected, and the scan skips stacks it cannot verify.
+- **Find and highlight** checks stacked pieces across the editor. Ordinary geometry qualifies for batch removal when its transforms and material slots match. Mixed-finish geometry goes to individual review, where you choose the piece to keep. Other pieces must match their saved settings and finishes. Start pads, checkpoints, and goal rings are protected, and the scan skips stacks it cannot verify.
 - **Delete highlighted copies** asks for confirmation, then keeps one piece at each position. Other confirmed stacks can be reviewed and deleted one at a time. The editor's Undo restores the deletion.
 
 https://github.com/user-attachments/assets/809819de-145c-41a6-b508-9f1d822d7004
@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/8bf94f47-1f4d-4669-a307-c424b008a625
 
 ## Prefabs
 
-Select at least two pieces, click **Save selection**, and give your prefab a name. Pick a saved entry to place it in another local map, rename it, or delete its saved file. Creator Tools keeps its own prefab library. Placing a saved prefab creates a new editor group.
+On a local map, select at least two pieces, click **Save selection**, and give your prefab a name. Pick a saved entry to place it in another local map, rename it, or delete its saved file. Creator Tools keeps its own prefab library. Placing a saved prefab creates a new editor group. The Prefabs tab explains the local-map requirement when you open it in Create Together.
 
 Select one complete prefab group on the map. **Copy placed prefab** places another copy with its current layout and existing finishes. For a saved prefab placed during this editing session, **Deconstruct prefab** makes up to 128 pieces independently editable at their current positions, rotations, and scales. Creator Tools stages the copies out of view and verifies the layout and existing finishes before replacing the group. The move arrows stay aligned to individual pieces after deconstruction. Use **Return Deconstruct to Solid State** to regroup the pieces from the latest deconstruction at their current positions.
 
@@ -76,11 +76,22 @@ For a spaced route, keep the gaps measured from your selection or choose **Snap 
 
 https://github.com/user-attachments/assets/83486345-8e17-4267-9f83-81a26900d1b8
 
+### Undo
+
+After extending, deconstructing, or applying a snap that resizes pieces, the panel displays the number of consecutive **Ctrl+Z** presses needed to reverse the whole edit. Ballest records native prefab placement and its cleanup as separate history entries. During those presses you may briefly see an intermediate copy. Finish the sequence before making another edit.
+
 ## Bug reports
 
 Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Manager version, the tab you were using, and the steps that reproduce the issue.
 
 ## Updates
+
+### 0.1.10
+
+- Box Select supports up to 256 pieces and carries the highlights into Prefabs. The sandbox test repeatedly selected and saved both 175-piece Halo characters.
+- Batch duplicate removal checks each material slot. Review mixed-finish stacks individually and choose which piece to keep.
+- Prefab actions are available on local maps. Create Together shows a note in the Prefabs tab.
+- Added undo counts for Extend Build, Deconstruct prefab, and resized snaps. Moved the helper search and cleanup into bounded work and kept deconstruction staging out of view.
 
 ### 0.1.9
 

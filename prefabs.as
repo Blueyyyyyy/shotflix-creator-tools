@@ -46,7 +46,7 @@ const string creatorPrefabPrefix = "ShotFlix_CreatorTools_";
 const string temporaryCreatorPrefix = "ShotFlix_CTTemp_";
 UI::Dropdown@ prefabList;
 UI::TextInput@ prefabName, selectionPrefabName;
-UI::Text@ prefabInfo, prefabStatus;
+UI::Text@ prefabInfo, prefabStatus, prefabLocalOnly, prefabLibraryTitle;
 UI::Button@ beginSelectionSave, confirmSelectionSave, cancelSelectionSave;
 UI::Button@ placePrefab, renamePrefab, deletePrefab;
 UI::Button@ confirmPrefabDelete, cancelPrefabDelete;
@@ -62,6 +62,8 @@ bool namingSelectionPrefab;
 
 void BuildPrefabPage()
 {
+    @prefabLocalOnly = KitText("Prefabs are available on local maps only.");
+    prefabLocalOnly.visible = false;
     @beginSelectionSave = kit.AddButton("Save selection");
     beginSelectionSave.SetTooltip("Save two or more selected pieces with their current finishes.");
     kit.NewRow();
@@ -71,7 +73,7 @@ void BuildPrefabPage()
     @confirmSelectionSave = kit.AddButton("Save prefab");
     @cancelSelectionSave = kit.AddButton("Cancel save");
     kit.NewRow();
-    KitText("Saved prefabs", 18);
+    @prefabLibraryTitle = KitText("Saved prefabs", 18);
     @prefabList = kit.AddDropdown(458);
     kit.NewRow();
     @prefabInfo = KitText("");
@@ -360,6 +362,25 @@ void RenameSavedCreatorPrefab(const string &in oldFile, const string &in label)
 
 void UpdatePrefabPage(bool editing)
 {
+    bool local = CanEditPrefabs(editing);
+    prefabLocalOnly.visible = editing && !local;
+    prefabLibraryTitle.visible = local;
+    prefabList.visible = local;
+    prefabInfo.visible = local;
+    prefabStatus.visible = local;
+    if (!local)
+    {
+        ResetPrefabPage();
+        placePrefab.visible = false;
+        prefabName.visible = false;
+        renamePrefab.visible = false;
+        deletePrefab.visible = false;
+        confirmPrefabDelete.visible = false;
+        cancelPrefabDelete.visible = false;
+        beginSelectionSave.visible = false;
+        return;
+    }
+
     if (prefabList.Changed())
     {
         pendingPrefabDelete = "";

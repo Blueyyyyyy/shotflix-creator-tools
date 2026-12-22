@@ -1,6 +1,6 @@
 [meta]
 name = "ShotFlix Creator Tools"
-version = "0.1.9"
+version = "0.1.10"
 author = "ShotFlix"
 description = "Box-select pieces and clean up duplicates. Organize private track notes, save and edit reusable prefabs, and snap or extend tracks with live previews."
 min_host = "0.40.1"

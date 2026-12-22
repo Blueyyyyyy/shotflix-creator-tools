@@ -111,7 +111,7 @@ void OpenCreatorToolsView(bool editing)
         ShowKitPage(notesPage);
         return;
     }
-    if (currentPage == prefabPage) RefreshCreatorPrefabs(SelectedCreatorPrefab());
+    if (currentPage == prefabPage && CanEditPrefabs(editing)) RefreshCreatorPrefabs(SelectedCreatorPrefab());
     ShowKitPage(currentPage);
 }
 
@@ -139,7 +139,7 @@ void Update(float dt)
         ResetPrefabPage();
         placedCreatorPrefabs.resize(0);
         ResetDeconstruction();
-        if (editing && currentPage == prefabPage) RefreshCreatorPrefabs();
+        if (CanEditPrefabs(editing) && currentPage == prefabPage) RefreshCreatorPrefabs();
     }
     if ((editing || onTrack) && !Plugins::ManagerShown() && !Editor::Typing() &&
         !Input::Down(Input::Key(16)) && !Input::Down(Input::Key(17)) && !Input::Down(Input::Key(18)) &&
@@ -158,10 +158,16 @@ void Update(float dt)
         if (kit.visible != kitOpen) kit.visible = kitOpen;
         if (minimizedKit.visible) minimizedKit.visible = false;
     }
+    if (CanEditPrefabs(editing)) CleanInterruptedDeconstruction();
     if (deconstructActive)
     {
-        if (CanEditPrefabs(editing)) UpdateDeconstruction();
-        return;
+        if (!CanEditPrefabs(editing))
+            InterruptDeconstruction();
+        else
+        {
+            UpdateDeconstruction();
+            return;
+        }
     }
     if (boxSelectActive)
     {
@@ -227,7 +233,7 @@ void Update(float dt)
     prefabTab.visible = editing;
     if (prefabTab.Clicked() && editing)
     {
-        if (currentPage != prefabPage)
+        if (currentPage != prefabPage && CanEditPrefabs(editing))
         {
             RefreshCreatorPrefabs(SelectedCreatorPrefab());
         }

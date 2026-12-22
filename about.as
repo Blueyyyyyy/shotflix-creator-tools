@@ -40,22 +40,22 @@ void BuildCreatorToolsInfo()
     AddCreatorToolsInfoRow("Press F2 to open or hide Creator Tools.");
 
     AddCreatorToolsInfoRow("Box Select", 17);
-    AddCreatorToolsInfoRow("Use the dashed-square button to draw a selection box. Drag left to right to select by piece centers, or right to left to include pieces that touch the box. The live count updates as you drag. Choose Replace, Add, or Remove to control what happens to your existing selection. Use Visible only to skip hidden pieces, or Skip room surfaces to leave walls, floors, and ceilings out. Use Free camera or a preset view. In a preset, hold right-click to look around and use W, A, S, and D to move along the track.");
+    AddCreatorToolsInfoRow("Use the dashed-square button to draw a selection box. Drag left to right to select by piece centers, or right to left to include pieces that touch the box. The live count updates as you drag. Select up to 256 pieces and keep the highlight when you switch to Prefabs. Choose Replace, Add, or Remove to control what happens to your existing selection. Use Visible only to skip hidden pieces, or Skip room surfaces to leave walls, floors, and ceilings out. Use Free camera or a preset view. In a preset, hold right-click to look around and use W, A, S, and D to move along the track.");
 
     AddCreatorToolsInfoRow("Build Inspector", 17);
-    AddCreatorToolsInfoRow("Count the pieces on your map and highlight extra copies stacked in the same spot. Review the highlights before deleting. Batch removal keeps one copy per stack and protects start pads, checkpoints, and goal rings.");
+    AddCreatorToolsInfoRow("Count the pieces on your map and highlight extra copies stacked in the same spot. Review the highlights before deleting. Batch removal keeps one copy per stack when every finish matches. Review different finishes individually and choose which piece to keep. Start pads, checkpoints, and goal rings are protected.");
 
     AddCreatorToolsInfoRow("Track Notes", 17);
     AddCreatorToolsInfoRow("Keep private notes in folders organized by track. Open a saved folder to read, edit, copy, or delete notes. Use Copy note for short notes, or open Edit note to copy longer or multiline text.");
 
     AddCreatorToolsInfoRow("Prefabs", 17);
-    AddCreatorToolsInfoRow("Save a group by name and place it on any map with its existing finishes. Rename or delete saved entries, or use Copy placed prefab to make another copy. Use Deconstruct prefab to separate a placed prefab into individual pieces while keeping each piece in place. Use Return Deconstruct to Solid State to group those pieces again.");
+    AddCreatorToolsInfoRow("Save a group by name and place it on a local map with its existing finishes. Rename or delete saved entries, or use Copy placed prefab to make another copy. Use Deconstruct prefab to separate a placed prefab into individual pieces while keeping each piece in place. Use Return Deconstruct to Solid State to group those pieces again. After deconstructing, follow the panel's Ctrl+Z count to undo the entire operation.");
 
     AddCreatorToolsInfoRow("Snap Pieces", 17);
-    AddCreatorToolsInfoRow("Set the piece you want to keep fixed as the anchor. Select the pieces to move and preview how the riding edges will line up before you apply the snap. Use Rotate to preview another orientation at the join. Select the piece with its anchor to try a different connection.");
+    AddCreatorToolsInfoRow("Set the piece you want to keep fixed as the anchor. Select the pieces to move and preview how the riding edges will line up before you apply the snap. Use Rotate to preview another orientation at the join. Select the piece with its anchor to try a different connection. After resizing, follow the panel's Ctrl+Z count to undo the entire operation.");
 
     AddCreatorToolsInfoRow("Extend Build", 17);
-    AddCreatorToolsInfoRow("Select the pieces you want to reuse and choose how many to add. Compare up to three layouts. Keep the spacing from your selection, close the gaps with Snap Preview, or bring them back with Restore Spacing. After placing the preview, use Remove Only What Was Added to clear the latest extension.");
+    AddCreatorToolsInfoRow("Select the pieces you want to reuse and choose how many to add. Compare up to three layouts. Keep the spacing from your selection, close the gaps with Snap Preview, or bring them back with Restore Spacing. After placing the preview, use Remove Only What Was Added to clear the latest extension. The panel shows how many times to press Ctrl+Z to undo placement.");
     builderKitInfo.ShowView(guide);
 }
 
