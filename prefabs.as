@@ -405,7 +405,8 @@ void UpdatePrefabPage(bool editing)
     bool canUsePlaced = CanEditPrefabs(editing) && !confirming && !namingSelectionPrefab;
     int selectedPlaced = canUsePlaced ? SelectedPlacedCreatorPrefab(selection) : -1;
     copyPlacedPrefab.visible = canUsePlaced && selection.length() >= 2 && selection.length() <= 4096;
-    deconstructPrefab.visible = selectedPlaced >= 0 && selection.length() <= maxDeconstructPieces;
+    deconstructPrefab.visible = selectedPlaced >= 0 && selection.length() <= maxDeconstructPieces &&
+                                interruptedDeconstructionMap < 0;
     bool canReturn = canUsePlaced && CanReturnDeconstructedPrefab(selection);
     if (returnDeconstructedPrefab.visible != canReturn) returnDeconstructedPrefab.visible = canReturn;
     if (canReturn && returnDeconstructedPrefab.Clicked())
@@ -420,7 +421,7 @@ void UpdatePrefabPage(bool editing)
     }
     if (deconstructPrefab.visible && deconstructPrefab.Clicked())
     {
-        BeginDeconstruction(selection);
+        if (BeginDeconstruction(selection)) deconstructPrefab.visible = false;
         return;
     }
     if (editing && beginSelectionSave.Clicked())

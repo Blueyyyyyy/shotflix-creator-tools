@@ -8,14 +8,16 @@ class PiecePose
 
 bool deconstructActive, deconstructVerified;
 bool looseCommitted;
-array<int> looseOriginals, looseCopies, looseExpectedSelection, loosePendingCopies;
+array<int> looseOriginals, looseCopies, looseExpectedSelection;
+array<int>@ loosePendingCopies;
 array<PiecePose> loosePoses, looseCopyPoses, loosePendingPoses;
 uint looseValidationIndex;
 double looseStageDX, looseStageDY, looseStageDZ;
 string deconstructGroupName, loosePrefabSnapshot, loosePendingFile;
 int looseStartHistory;
-array<int> interruptedDeconstruction;
+array<int> interruptedDeconstruction, interruptedSelection;
 int interruptedDeconstructionMap = -1;
+array<int>@ deconstructionRemainingPieces;
 PiecePose loosePendingSpawn;
 
 bool IsOrdinaryGeometry(const string &in kind)
@@ -385,11 +387,12 @@ void ResetDeconstruction()
     deconstructActive = false;
     deconstructVerified = false;
     looseCommitted = false;
+    @deconstructionRemainingPieces = null;
     looseValidationIndex = 0;
     looseOriginals.resize(0);
     looseCopies.resize(0);
     looseExpectedSelection.resize(0);
-    loosePendingCopies.resize(0);
+    @loosePendingCopies = null;
     loosePoses.resize(0);
     looseCopyPoses.resize(0);
     loosePendingPoses.resize(0);
@@ -456,7 +459,7 @@ bool BeginDeconstruction(const array<int> &in selection)
     deconstructActive = true;
     looseStartHistory = Editor::HistoryMoves();
     looseExpectedSelection = Editor::Selection();
-    prefabStatus.text = "Preparing " + selection.length() + " pieces...";
+    prefabStatus.text = "Separating " + selection.length() + " pieces...";
     return true;
 }
 
@@ -502,18 +505,25 @@ string IsolatePlacedPrefabPiece(uint index, const string &in snapshot)
            chosen + "," + chosen + "]}";
 }
 
-void CancelDeconstruction(const array<int> &in selection, const string &in message)
+void QueueDeconstructionCleanup()
 {
-    array<int> discard = looseCopies;
-    for (uint i = 0; i < loosePendingCopies.length(); i++)
-        if (loosePendingCopies[i] >= 0) discard.insertLast(loosePendingCopies[i]);
-    if (!discard.isEmpty()) DeletePrefabPieces(discard);
+    interruptedDeconstruction = looseCopies;
+    if (loosePendingCopies !is null)
+        for (uint i = 0; i < loosePendingCopies.length(); i++)
+            if (loosePendingCopies[i] >= 0 && interruptedDeconstruction.find(loosePendingCopies[i]) < 0)
+                interruptedDeconstruction.insertLast(loosePendingCopies[i]);
+    interruptedDeconstructionMap = Host::MapNumber();
     if (loosePendingFile != "")
     {
         string reply;
         Prefabs::Delete(loosePendingFile, reply);
     }
-    Editor::Select(selection);
+}
+
+void CancelDeconstruction(const array<int> &in selection, const string &in message)
+{
+    QueueDeconstructionCleanup();
+    interruptedSelection = selection;
     ResetDeconstruction();
     prefabStatus.text = message;
 }
@@ -563,29 +573,24 @@ bool FinishDeconstructionPiece()
     loosePendingFile = "";
     looseCopies.insertLast(id);
     looseCopyPoses.insertLast(actual);
-    loosePendingCopies.resize(0);
+    @loosePendingCopies = null;
     return true;
 }
 
 bool StepLooseDeconstruction()
 {
-    uint index = looseCopies.length();
-    if (!PrepareDeconstructionPiece(index)) return false;
+    if (loosePendingFile == "") return PrepareDeconstructionPiece(looseCopies.length());
+    if (loosePendingCopies is null)
+    {
+        // Keep the native result before doing any more work. The spawn has
+        // its own history entry and may use most of this callback's budget.
+        string reply;
+        @loosePendingCopies = Prefabs::Spawn(loosePendingFile, reply);
+        return true;
+    }
 
-    // The stock prefab command commits the prior selection and needs a closed
-    // history step on host 0.40.2. Its spawn is one entry of its own.
-    string reply;
-    loosePendingCopies = Prefabs::Spawn(loosePendingFile, reply);
     bool step = Editor::BeginUndoStep("Place separated prefab piece");
     bool done = step && StageDeconstructionPiece() && FinishDeconstructionPiece();
-    if (!done && !loosePendingCopies.isEmpty())
-    {
-        array<int> present;
-        for (uint i = 0; i < loosePendingCopies.length(); i++)
-            if (Editor::PieceClass(loosePendingCopies[i]) != "") present.insertLast(loosePendingCopies[i]);
-        if (!present.isEmpty()) DeletePrefabPieces(present);
-        loosePendingCopies.resize(0);
-    }
     if (step) Editor::EndUndoStep();
     return done;
 }
@@ -594,38 +599,36 @@ void InterruptDeconstruction()
 {
     // Once the game starts a test, wait for the editable map before removing copies.
     // The original group has not been removed from a pending deconstruction.
-    if (!looseCommitted)
-    {
-        interruptedDeconstruction = looseCopies;
-        interruptedDeconstructionMap = Host::MapNumber();
-        if (loosePendingFile != "")
-        {
-            string reply;
-            Prefabs::Delete(loosePendingFile, reply);
-        }
-    }
+    if (!looseCommitted) QueueDeconstructionCleanup();
     ResetDeconstruction();
     prefabStatus.text = "Deconstruction canceled because editing stopped.";
 }
 
 void CleanInterruptedDeconstruction()
 {
-    if (interruptedDeconstruction.isEmpty()) return;
+    if (interruptedDeconstructionMap < 0) return;
     if (interruptedDeconstructionMap != Host::MapNumber())
     {
         interruptedDeconstruction.resize(0);
+        interruptedSelection.resize(0);
+        interruptedDeconstructionMap = -1;
         return;
     }
-    array<int> present;
-    for (uint i = 0; i < interruptedDeconstruction.length(); i++)
-        if (Editor::PieceClass(interruptedDeconstruction[i]) != "") present.insertLast(interruptedDeconstruction[i]);
-    if (!present.isEmpty() && Editor::BeginUndoStep("Clean up canceled deconstruction"))
+    if (interruptedDeconstruction.isEmpty())
     {
-        DeletePrefabPieces(present);
-        Editor::EndUndoStep();
+        interruptedDeconstructionMap = -1;
+        if (!interruptedSelection.isEmpty()) Editor::Select(interruptedSelection);
+        interruptedSelection.resize(0);
+        return;
     }
-    for (uint i = int(interruptedDeconstruction.length()) - 1; i >= 0; i--)
-        if (Editor::PieceClass(interruptedDeconstruction[i]) == "") interruptedDeconstruction.removeAt(i);
+    array<int> batch;
+    for (int i = int(interruptedDeconstruction.length()) - 1; i >= 0 && batch.length() < 4; i--)
+    {
+        int id = interruptedDeconstruction[i];
+        if (Editor::PieceClass(id) == "") interruptedDeconstruction.removeAt(i);
+        else batch.insertLast(id);
+    }
+    if (!batch.isEmpty()) DeletePrefabPieces(batch);
 }
 
 string CreatorUndoHint(uint steps)
@@ -660,7 +663,9 @@ bool ReplacementAtTarget()
 void UpdateDeconstruction()
 {
     array<int>@ selection = Editor::Selection();
-    if (!looseCommitted && (!SamePieceSelection(selection, looseExpectedSelection) || looseStartHistory != Editor::HistoryMoves()))
+    array<int>@ expected = loosePendingCopies is null || loosePendingCopies.length() != 2 ?
+                          looseExpectedSelection : loosePendingCopies;
+    if (!looseCommitted && (!SamePieceSelection(selection, expected) || looseStartHistory != Editor::HistoryMoves()))
     {
         CancelDeconstruction(selection, "Selection or undo history changed. The original pieces remain in place.");
         return;
@@ -672,12 +677,21 @@ void UpdateDeconstruction()
             CancelDeconstruction(looseOriginals, "Could not verify every piece. The original group remains.");
             return;
         }
-        if (!Editor::Selection().isEmpty()) Editor::Select({});
-        looseExpectedSelection = Editor::Selection();
+        if (loosePendingCopies !is null)
+        {
+            if (loosePendingCopies.length() != 2)
+                CancelDeconstruction(looseOriginals, "Could not place a separated piece. The original group remains.");
+            return;
+        }
+        if (!selection.isEmpty() || !Editor::Selection().isEmpty()) Editor::Select({});
+        looseExpectedSelection.resize(0);
+        if (looseCopies.length() % 8 == 0)
+            prefabStatus.text = "Separated " + looseCopies.length() + " of " + looseOriginals.length() + " pieces...";
         return;
     }
     if (!deconstructVerified)
     {
+        prefabStatus.text = "Checking the separated pieces...";
         deconstructVerified = VerifyLooseDeconstruction();
         if (!deconstructVerified)
             CancelDeconstruction(looseOriginals, "Could not verify the deconstructed prefab. The original group remains.");
@@ -721,14 +735,19 @@ void UpdateDeconstruction()
         DeletePrefabPieces(looseOriginals);
         Editor::EndUndoStep();
         looseCommitted = true;
+        return;
+    }
+    if (deconstructionRemainingPieces is null)
+    {
+        @deconstructionRemainingPieces = Editor::Pieces();
+        return;
     }
     array<int> finished = looseCopies;
     Editor::Select(finished);
-    array<int>@ remaining = Editor::Pieces();
-    remaining.sortAsc();
     bool committed = true;
     for (uint i = 0; i < looseOriginals.length() && committed; i++)
-        committed = !ContainsBoxPiece(remaining, looseOriginals[i]) && ContainsBoxPiece(remaining, finished[i]);
+        committed = deconstructionRemainingPieces.find(looseOriginals[i]) < 0 &&
+                    deconstructionRemainingPieces.find(finished[i]) >= 0;
     if (committed) RememberDeconstruction(finished, deconstructGroupName);
     ResetDeconstruction();
     prefabStatus.text = committed ? "Deconstructed " + finished.length() + " pieces in place." + CreatorUndoHint(2 * finished.length() + 2) :
