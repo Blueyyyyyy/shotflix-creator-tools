@@ -1,0 +1,68 @@
+--- a/src/host/editor.cpp
++++ b/src/host/editor.cpp
+@@ -102,7 +102,8 @@
+ 
+ Obj Handler() { return eng::Get(gHandler); }
+ 
+-std::vector<Obj> AllActors();
++const std::vector<Obj>& AllActors(bool includeDormant = true);
++std::unordered_set<Obj> gListedActors;
+ // --- piece ids ---------------------------------------------------------------------------------------------------
+ // A piece's id is the object index of the first actor the host saw for it. Since the game's 0.4.3 update a piece's
+ // actor doesn't last: a piece that is deselected goes dormant (its actor destroyed) and gets a new actor when it is
+@@ -194,8 +195,8 @@
+         if (o && !eng::IsA(o, eng::Get(actorClass))) return nullptr;    // not an actor: no piece's id
+         if (o && IdOf(o) != id) o = nullptr;                            // that object is another piece's now
+     }
+-    const std::vector<Obj> listed = AllActors();
+-    if (o && eng::IsA(o, eng::Get(actorClass)) && std::find(listed.begin(), listed.end(), o) != listed.end())
++    const auto& listed = AllActors(false);
++    if (o && eng::IsA(o, eng::Get(actorClass)) && gListedActors.contains(o))
+         return o;                                                       // a placed piece, nothing else
+     // Its actor is gone or no longer the piece's (the piece went dormant and has another now): the piece's listed
+     // actor, found by its item (IdOf keeps it). Looked for before the pieces placed a moment ago, as a placed piece
+@@ -251,24 +252,34 @@
+ void MaterializeDormantItems();
+ uint64_t gFrameNo = 0;                  // editor::Frame calls, for once-a-frame work
+ bool gPiecesStale = false;              // the host changed the pieces this frame: the list is made again when read
+-std::vector<Obj> AllActors() {
+-    Obj handler = Handler();
+-    if (!handler) return {};
++const std::vector<Obj>& AllActors(bool includeDormant) {
++    static const std::vector<Obj> empty;
++    static std::vector<Obj> actors;
+     static uint64_t recachedAt = ~0ull;
+     static bool materializedThisFrame = false;
+-    const uint64_t frame = gFrameNo;
+-    if (recachedAt != frame || gPiecesStale) {
+-        recachedAt = frame;
++    static eng::Weak cachedHandler;
++    Obj handler = Handler();
++    if (!handler) return empty;
++    bool refresh = recachedAt != gFrameNo || gPiecesStale || eng::Get(cachedHandler) != handler;
++    if (refresh) {
++        recachedAt = gFrameNo;
++        cachedHandler = eng::MakeWeak(handler);
+         gPiecesStale = false;
+         materializedThisFrame = false;
+         eng::Call(handler, "GetAllActors", uint8_t{1}, uint8_t{1});
+     }
+-    if ((!materializedThisFrame && plugins::Current() >= 0) || gForceMaterialize) {
++    if ((includeDormant && !materializedThisFrame && plugins::Current() >= 0) || gForceMaterialize) {
+         materializedThisFrame = true;
+         gForceMaterialize = false;
+         MaterializeDormantItems();
+-    }
+-    return eng::ReadObjArray(handler, "AllActors");
++        refresh = true;
++    }
++    if (refresh) {
++        actors = eng::ReadObjArray(handler, "AllActors");
++        gListedActors.clear();
++        gListedActors.insert(actors.begin(), actors.end());
++    }
++    return actors;
+ }
+ 
+ // Every dormant item made an actor (the editor's own MaterializeItem), then the handler's list made again. Nothing
+
