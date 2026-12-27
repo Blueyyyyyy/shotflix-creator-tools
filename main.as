@@ -158,6 +158,7 @@ void Update(float dt)
         if (kit.visible != kitOpen) kit.visible = kitOpen;
         if (minimizedKit.visible) minimizedKit.visible = false;
     }
+    ObserveGroupPaste(CanEditPrefabs(editing) && !deconstructActive && !boxSelectActive);
     if (CanEditPrefabs(editing)) CleanInterruptedDeconstruction();
     if (deconstructActive)
     {

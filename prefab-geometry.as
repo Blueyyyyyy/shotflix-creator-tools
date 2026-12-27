@@ -753,3 +753,75 @@ void UpdateDeconstruction()
     prefabStatus.text = committed ? "Deconstructed " + finished.length() + " pieces in place." + CreatorUndoHint(2 * finished.length() + 2) :
         "Deconstruction was incomplete. Use the editor's undo history to revert.";
 }
+
+array<int> pasteSource, beforePaste;
+array<PiecePose> pastePoses;
+int pasteMap = -1;
+double pasteUntil, pasteOffset;
+
+void ObserveGroupPaste(bool editing)
+{
+    if (!editing || Plugins::ManagerShown() || Editor::Typing() || (kitOpen && kit.hovered))
+    {
+        pasteUntil = 0;
+        if (!editing) pasteSource.resize(0);
+        return;
+    }
+    bool ctrl = Input::Down(Input::Key(17)) && !Input::Down(Input::Key(16)) && !Input::Down(Input::Key(18));
+    if (ctrl && Input::Pressed(Input::Key(67)))
+    {
+        pasteUntil = pasteOffset = 0;
+        pasteSource = Editor::Selection();
+        pasteMap = Host::MapNumber();
+        if (pasteSource.length() < 2 || pasteSource.length() > 100 || Editor::SelectionGroupName() == "")
+            pasteSource.resize(0);
+        pastePoses.resize(pasteSource.length());
+        for (uint i = 0; i < pasteSource.length(); i++)
+            if (!ReadPiecePose(pasteSource[i], pastePoses[i]))
+            {
+                pasteSource.resize(0);
+                return;
+            }
+    }
+    if (pasteSource.isEmpty() || pasteMap != Host::MapNumber()) return;
+    if (ctrl && Input::Pressed(Input::Key(86)))
+    {
+        beforePaste = Editor::Selection();
+        pasteUntil = Host::Time() + 2.5;
+    }
+    if (pasteUntil <= Host::Time()) return;
+    // Resolve dormant actors before reading a newly pasted group.
+    Editor::Pieces();
+    array<int>@ selected = Editor::Selection();
+    if (selected.length() != pasteSource.length() || Editor::SelectionGroupName() == "") return;
+    array<PiecePose> copies(selected.length());
+    for (uint i = 0; i < selected.length(); i++)
+    {
+        PiecePose source;
+        if (beforePaste.find(selected[i]) >= 0 || beforePaste.find(selected[i]) >= 0 || pasteSource.find(selected[i]) >= 0 || !ReadPiecePose(selected[i], copies[i]) ||
+            !ReadPiecePose(pasteSource[i], source) || !SamePrefabPose(pastePoses[i], source, 0, 0, 0)) return;
+    }
+    pasteUntil = 0;
+    if (!SamePrefabLayout(pastePoses, copies, 0, 0, 0)) return;
+    double left = 1e12, right = -1e12;
+    for (uint i = 0; i < selected.length(); i++)
+    {
+        BoxPieceBounds bounds(selected[i]);
+        double radius = 0;
+        for (uint axis = 0; axis < 3; axis++)
+            radius += Math::abs(bounds.worldAxes[axis * 3 + 1]) * bounds.halfSize[axis];
+        if (radius <= 0)
+        {
+            // Older pieces can lack catalog bounds.
+            bounds.y = copies[i].y;
+            double longest = Math::abs(copies[i].sx);
+            if (Math::abs(copies[i].sy) > longest) longest = Math::abs(copies[i].sy);
+            if (Math::abs(copies[i].sz) > longest) longest = Math::abs(copies[i].sz);
+            radius = 500 * longest;
+        }
+        if (bounds.y - radius < left) left = bounds.y - radius;
+        if (bounds.y + radius > right) right = bounds.y + radius;
+    }
+    double spacing = pasteOffset + right - left + 100;
+    if (Editor::MoveSelection(0, spacing, 0)) pasteOffset = spacing;
+}

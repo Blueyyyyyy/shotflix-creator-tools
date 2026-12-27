@@ -4,7 +4,7 @@ I made Creator Tools for map builders in Ballest of Them All. Use it to select p
 
 ## Installation
 
-Creator Tools 0.1.11 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
+Creator Tools 0.1.12 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
 
 Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. Turn the switch off to hide the guide.
 
@@ -85,6 +85,11 @@ After extending, deconstructing, or applying a snap that resizes pieces, the pan
 Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Manager version, the tab you were using, and the steps that reproduce the issue.
 
 ## Updates
+
+### 0.1.12
+
+- Fixed overlapping Ctrl+V pastes of grouped prefabs on local maps. When Ballest pastes a group exactly on its source, Creator Tools moves the new group beside it. Repeated pastes get their own space.
+- The fix checks the source and copy poses and leaves already-offset pastes alone. It uses the editor’s native move operation without changing materials.
 
 ### 0.1.11
 
