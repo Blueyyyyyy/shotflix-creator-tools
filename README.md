@@ -4,7 +4,7 @@ I made Creator Tools for map builders in Ballest of Them All. Use it to select p
 
 ## Installation
 
-Creator Tools 0.1.12 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
+Creator Tools 0.1.13 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
 
 Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. Turn the switch off to hide the guide.
 
@@ -85,6 +85,12 @@ After extending, deconstructing, or applying a snap that resizes pieces, the pan
 Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Manager version, the tab you were using, and the steps that reproduce the issue.
 
 ## Updates
+
+### 0.1.13
+
+- Fixed Ctrl+C and Ctrl+V for grouped prefabs on local maps. Ballest can reset finishes during paste, including the gold doorknob on the Shire house. The plugin verifies the copied layout and saved finishes before replacing a faulty paste.
+- Tested two consecutive pastes of a rotated, non-uniformly scaled 56-piece house. Both copies kept the original finishes and stayed separate.
+- The group paste check supports up to 100 pieces. The script timeout is now 125 ms.
 
 ### 0.1.12
 

@@ -759,8 +759,111 @@ array<PiecePose> pastePoses;
 int pasteMap = -1;
 double pasteUntil, pasteOffset;
 
+string pasteSnapshot, pasteFile;
+array<int> pasteOriginal, pasteReplacement;
+int pastePhase;
+double pasteShift;
+
+void FinishPasteRepair(bool success)
+{
+    if (!success && !pasteReplacement.isEmpty()) DeletePrefabPieces(pasteReplacement);
+    if (!success) Editor::Select(pasteOriginal);
+    FinishTemporaryPrefab(pasteFile, "");
+    pastePhase = 0;
+    pasteReplacement.resize(0);
+}
+
+void UpdatePasteRepair()
+{
+    string reply;
+    if ((pastePhase <= 2 && !SamePieceSelection(pasteOriginal, Editor::Selection())) ||
+        (pastePhase >= 3 && !SamePieceSelection(pasteReplacement, Editor::Selection())))
+    {
+        if (!pasteReplacement.isEmpty()) DeletePrefabPieces(pasteReplacement);
+        FinishPasteRepair(true);
+        return;
+    }
+    if (pastePhase == 1)
+    {
+        string pasted = ReadPlacedSnapshot(pasteFile, pasteOriginal.length());
+        if (pasted == "" || SamePrefabItemStates(pasteSnapshot, pasted))
+        {
+            if (pasted != "" && Editor::MoveSelection(0, pasteShift, 0)) pasteOffset = pasteShift;
+            FinishPasteRepair(true);
+            return;
+        }
+        if (Prefabs::Write(pasteFile, pasteSnapshot) != "")
+        {
+            FinishPasteRepair(false);
+            return;
+        }
+        pastePhase = 2;
+        return;
+    }
+    if (pastePhase == 2)
+    {
+        pasteReplacement = Prefabs::Spawn(pasteFile, reply);
+        if (pasteReplacement.length() != pasteOriginal.length())
+        {
+            FinishPasteRepair(false);
+            return;
+        }
+        pastePhase = 3;
+        return;
+    }
+    if (pastePhase == 3)
+    {
+        array<PiecePose> poses;
+        if (!ReadPrefabCopyPoses(pasteReplacement, poses))
+        {
+            FinishPasteRepair(false);
+            return;
+        }
+        double dx = 0, dy = 0, dz = 0;
+        for (uint i = 0; i < poses.length(); i++)
+        {
+            dx += pastePoses[i].x - poses[i].x;
+            dy += pastePoses[i].y - poses[i].y;
+            dz += pastePoses[i].z - poses[i].z;
+        }
+        double count = poses.length();
+        if (!Editor::MoveSelection(dx / count, dy / count + pasteShift, dz / count))
+        {
+            FinishPasteRepair(false);
+            return;
+        }
+        pastePhase = 4;
+        return;
+    }
+    array<PiecePose> aligned;
+    if (!ReadPrefabCopyPoses(pasteReplacement, aligned) ||
+        !SamePrefabLayout(pastePoses, aligned, 0, -pasteShift, 0) ||
+        !SamePrefabItemStates(pasteSnapshot, ReadPlacedSnapshot(pasteFile, aligned.length())))
+    {
+        FinishPasteRepair(false);
+        return;
+    }
+    DeletePrefabPieces(pasteOriginal);
+    Editor::Select(pasteReplacement);
+    pasteOffset = pasteShift;
+    FinishPasteRepair(true);
+}
+
 void ObserveGroupPaste(bool editing)
 {
+    if (pastePhase != 0)
+    {
+        if (editing && pasteMap == Host::MapNumber()) UpdatePasteRepair();
+        else
+        {
+            if (pasteMap == Host::MapNumber() && Editor::IsOpen() && !pasteReplacement.isEmpty())
+                DeletePrefabPieces(pasteReplacement);
+            FinishTemporaryPrefab(pasteFile, "");
+            pastePhase = 0;
+            pasteReplacement.resize(0);
+        }
+        return;
+    }
     if (!editing || Plugins::ManagerShown() || Editor::Typing() || (kitOpen && kit.hovered))
     {
         pasteUntil = 0;
@@ -770,6 +873,7 @@ void ObserveGroupPaste(bool editing)
     bool ctrl = Input::Down(Input::Key(17)) && !Input::Down(Input::Key(16)) && !Input::Down(Input::Key(18));
     if (ctrl && Input::Pressed(Input::Key(67)))
     {
+        pasteSnapshot = "";
         pasteUntil = pasteOffset = 0;
         pasteSource = Editor::Selection();
         pasteMap = Host::MapNumber();
@@ -782,6 +886,12 @@ void ObserveGroupPaste(bool editing)
                 pasteSource.resize(0);
                 return;
             }
+        if (!pasteSource.isEmpty())
+        {
+            string file = NewCreatorPrefabName(temporaryCreatorPrefix);
+            pasteSnapshot = ReadPlacedSnapshot(file, pasteSource.length());
+            FinishTemporaryPrefab(file, "");
+        }
     }
     if (pasteSource.isEmpty() || pasteMap != Host::MapNumber()) return;
     if (ctrl && Input::Pressed(Input::Key(86)))
@@ -802,7 +912,23 @@ void ObserveGroupPaste(bool editing)
             !ReadPiecePose(pasteSource[i], source) || !SamePrefabPose(pastePoses[i], source, 0, 0, 0)) return;
     }
     pasteUntil = 0;
-    if (!SamePrefabLayout(pastePoses, copies, 0, 0, 0)) return;
+    // A rotated, non-uniformly scaled group can drift on native paste.
+    // Confirm every member's class and proximity before repairing it.
+    array<bool> matched(copies.length());
+    for (uint i = 0; i < copies.length(); i++)
+    {
+        bool found = false;
+        for (uint j = 0; j < copies.length(); j++)
+        {
+            if (matched[j] || copies[i].kind != pastePoses[j].kind ||
+                Math::abs(copies[i].x - pastePoses[j].x) > 150 ||
+                Math::abs(copies[i].y - pastePoses[j].y) > 150 ||
+                Math::abs(copies[i].z - pastePoses[j].z) > 150) continue;
+            matched[j] = found = true;
+            break;
+        }
+        if (!found) return;
+    }
     double left = 1e12, right = -1e12;
     for (uint i = 0; i < selected.length(); i++)
     {
@@ -823,5 +949,13 @@ void ObserveGroupPaste(bool editing)
         if (bounds.y + radius > right) right = bounds.y + radius;
     }
     double spacing = pasteOffset + right - left + 100;
-    if (Editor::MoveSelection(0, spacing, 0)) pasteOffset = spacing;
+    if (pasteSnapshot == "")
+    {
+        if (Editor::MoveSelection(0, spacing, 0)) pasteOffset = spacing;
+        return;
+    }
+    pasteOriginal = selected;
+    pasteShift = spacing;
+    pasteFile = NewCreatorPrefabName(temporaryCreatorPrefix);
+    pastePhase = 1;
 }
