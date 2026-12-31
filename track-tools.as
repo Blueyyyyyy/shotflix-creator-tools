@@ -284,6 +284,7 @@ void ResetTrackTools()
     trackAnchorPinned = false;
     seamDraw.visible = false;
     trackBatch.resize(0);
+    refreshAfterExtension = false;
     extendRemove.visible = false;
     seamStatus.text = "";
     extendStatus.text = "";
@@ -574,6 +575,12 @@ bool ResolveRidingPair(const PiecePose &in anchor, const TrackPart &in fixedPart
                        const PiecePose &in pose, const TrackPart &in part, const TrackJoint &in entry,
                        TrackJoint &out fixedFace, TrackJoint &out movingFace)
 {
+    if (target.roundMouth && entry.roundMouth)
+    {
+        fixedFace = TubeCenter(target);
+        movingFace = TubeCenter(entry);
+        return TrackJointsClose(anchor, fixedFace, pose, movingFace);
+    }
     fixedFace = target;
     movingFace = entry;
     if (TrackJointsClose(anchor, fixedFace, pose, movingFace)) return true;
@@ -648,8 +655,42 @@ bool KnownRotation(const PiecePose &in pose)
 
 void AddRotationOption(JoinedTrackPort@ connection, int port, int entry, bool roll)
 {
-    TrackJoint target = RotationRidingJoint(connection.pose, connection.part, connection.part.End(port));
+    TrackJoint target = connection.part.End(port);
+    bool openPipe = connection.part.kind.findFirst("BP_Pipe_") == 0 &&
+                    rotationPart.kind.findFirst("BP_Pipe_") == 0 &&
+                    connection.part.profile == rotationPart.profile &&
+                    (rotationPart.profile == 1 || rotationPart.profile == 2);
+    if (!target.roundMouth && !openPipe) target = RotationRidingJoint(connection.pose, connection.part, target);
     TrackJoint edge = rotationPart.End(entry);
+    bool square = Math::abs(target.width - target.height) < .01 &&
+                  Math::abs(edge.width - edge.height) < .01 &&
+                  Math::abs(JointWidth(connection.pose, target) - JointHeight(connection.pose, target)) < .01 &&
+                  Math::abs(JointWidth(rotationSource, edge) - JointHeight(rotationSource, edge)) < .01;
+    if (openPipe || (target.roundMouth && edge.roundMouth) || (square && !target.roundMouth && !edge.roundMouth))
+    {
+        if (roll && target.roundMouth) return;
+        SeamFrame base = WorldSeamFrame(connection.pose, target);
+        SeamVector current = WorldSeamFrame(rotationSource, edge).right * -1;
+        double angle = Math::atan2(current.Dot(base.up), current.Dot(base.right));
+        int start = int(Math::floor(angle / (90 * seamRadians) + .5)) + 4;
+        for (int step = 1; step <= 4; step++)
+        {
+            int turn = (start + step) % 4;
+            TrackJoint center = target.roundMouth ? TubeCenter(target) : target;
+            PiecePose scaled = rotationSource, fitted;
+            if (target.roundMouth && !FitTubeScale(connection.pose, target, edge, scaled, turn % 2 == 1)) continue;
+            if (openPipe && !FitTrackScale(connection.pose, target, edge, scaled)) continue;
+            if (!FitTrackJoint(connection.pose, center, scaled, edge.roundMouth ? TubeCenter(edge) : edge, !target.roundMouth && !openPipe, fitted, turn) ||
+                KnownRotation(fitted) || !KeepsOtherConnections(connection.id, fitted)) continue;
+            TrackRotation@ option = TrackRotation();
+            @option.anchor = connection;
+            option.pose = fitted;
+            option.port = port;
+            option.entry = entry;
+            rotationOptions.insertLast(option);
+        }
+        return;
+    }
     bool turnOver = roll && WorldSeamFrame(rotationSource, edge).up.Dot(WorldSeamFrame(connection.pose, target).up) >= 0;
     if (turnOver) target.across = target.across * -1;
     PiecePose pose;
@@ -685,7 +726,8 @@ void FindRotationOptions()
         JoinedTrackPort@ connection = rotationConnections[i];
         if (rotationAnchor < 0)
         {
-            AddRotationOption(connection, connection.port, connection.entry, true);
+            AddRotationOption(connection, connection.port, connection.entry,
+                              !connection.joint.roundMouth || !rotationPart.End(connection.entry).roundMouth);
             for (int entry = 0; entry < rotationPart.EndCount(); entry++)
                 if (entry != connection.entry) AddRotationOption(connection, connection.port, entry, false);
             continue;
@@ -701,7 +743,7 @@ void FindRotationOptions()
             for (int b = 0; b < rotationPart.EndCount(); b++)
             {
                 int entry = (connection.entry + b) % rotationPart.EndCount();
-                if (port != connection.port || entry != connection.entry)
+                if (port != connection.port || entry != connection.entry || (target.roundMouth && rotationPart.End(entry).roundMouth))
                     AddRotationOption(connection, port, entry, false);
             }
         }
@@ -2192,11 +2234,27 @@ void UpdateExtensionPlacement()
     trackBatchPoses = trackAfter;
     trackBatchCurves.resize(0);
     for (uint i = 0; i < trackPlanParts.length(); i++) trackBatchCurves.insertLast(trackPlanParts[i].curveData);
-    trackBatchHistory = trackHistory;
+    trackBatchHistory = lastExtensionHistory = trackHistory;
     extensionPlacing = false;
     ClearTrackPlan();
     extendRemove.visible = true;
     TrackToolMessage("Placed " + trackBatch.length() + " extension piece(s)." + CreatorUndoHint(extensionUndoSteps));
+}
+
+bool refreshAfterExtension;
+int lastExtensionHistory;
+
+void RefreshExtensionPieces(bool editing)
+{
+    if (!editing || (trackBatch.isEmpty() && !refreshAfterExtension)) return;
+    int history = Editor::HistoryMoves();
+    if (!refreshAfterExtension && history == lastExtensionHistory) return;
+
+    // The host materializes dormant map items on a plugin piece query.
+    // Wait until the editor has finished the removal or history step.
+    array<int>@ pieces = Editor::Pieces();
+    lastExtensionHistory = history;
+    refreshAfterExtension = false;
 }
 
 void RemoveTrackBatch()
@@ -2217,7 +2275,11 @@ void RemoveTrackBatch()
         TrackToolMessage("The extension moved or editor history changed. The map was left as it is.");
         return;
     }
-    if (!present.isEmpty()) DeletePrefabPieces(present);
+    if (!present.isEmpty())
+    {
+        DeletePrefabPieces(present);
+        refreshAfterExtension = true;
+    }
     @current = Editor::Pieces();
     uint remaining = 0;
     for (uint i = 0; i < present.length(); i++)

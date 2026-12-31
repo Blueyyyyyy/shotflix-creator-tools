@@ -81,6 +81,8 @@ class TrackJoint
 {
     SeamVector edge, outward, across;
     double width, height;
+    bool roundMouth = false;
+    double shellDiameter = 0, centerOffset = 0;
 
     TrackJoint() {}
     TrackJoint(const SeamVector &in location, double pitch, double yaw, double width, double height)
@@ -152,6 +154,30 @@ void AddCatalogTrackPart(const string &in path, int profile, const array<TrackJo
     part.first = joints[0];
     part.terminal = joints.length() == 1;
     part.second = part.terminal ? joints[0] : joints[1];
+    bool tube = profile == 4 || (profile == 5 && part.kind.findFirst("BP_GlossyRed_Tube") == 0);
+    part.first.roundMouth = part.second.roundMouth = tube;
+    if (tube)
+    {
+        // The straight pipe uses its outer rim. Curved tubes use the inside edge.
+        part.first.centerOffset = profile == 4 ? -50 : 142.5;
+        part.second.centerOffset = profile == 4 ? -50 : part.second.width * .5;
+        part.first.shellDiameter = profile == 4 ? 100 : 300;
+        part.second.shellDiameter = part.kind == "BP_GlossyRed_Tube_Funnel_C" ? 476.7 : part.first.shellDiameter;
+    }
+    if (part.kind.findFirst("BP_GlossyRed_Half_Tube") == 0)
+    {
+        part.first.roundMouth = part.second.roundMouth = true;
+        part.first.centerOffset = part.second.centerOffset = 142.5;
+        part.first.shellDiameter = part.second.shellDiameter = 300;
+    }
+    if (part.kind == "MP_TunnelHalf_C")
+    {
+        // The catalog's upper riding edge is 48 units above the round opening.
+        // Both ends face -Y, so their local normal is +Z.
+        part.first.roundMouth = part.second.roundMouth = true;
+        part.first.centerOffset = part.second.centerOffset = -48;
+        part.first.shellDiameter = part.second.shellDiameter = 96;
+    }
     for (uint i = 2; i < joints.length(); i++) part.extra.insertLast(joints[i]);
     part.arcRadius = arcRadius;
     part.arcHeight = arcHeight;
@@ -351,10 +377,10 @@ bool FitTrackScale(const PiecePose &in anchor, const TrackJoint &in target,
 
     // A following pipe needs the same cross-section as the entry, even
     // when the first one has been lowered to meet a flat approach.
-    if ((smallerPipe || result.kind == "BP_Pipe_Half_Large1_C") && anchor.kind == result.kind)
+    if ((smallerPipe || result.kind == "BP_Pipe_Half_Large1_C") && anchor.kind.findFirst("BP_Pipe_Half") == 0)
     {
-        result.sx = anchor.sx;
-        result.sz = anchor.sz;
+        result.sx = width / entry.width;
+        result.sz = result.sx * anchor.sz / anchor.sx;
         return ValidTrackScale(result);
     }
 
@@ -411,13 +437,62 @@ bool FitTrackScale(const PiecePose &in anchor, const TrackJoint &in target,
     return ValidTrackScale(result) && Math::abs(JointWidth(result, entry) - width) < .01;
 }
 
+TrackJoint TubeCenter(const TrackJoint &in rim)
+{
+    TrackJoint center = rim;
+    center.edge = rim.edge + rim.outward.Cross(rim.across).Unit() * rim.centerOffset;
+    center.roundMouth = false;
+    return center;
+}
+
+bool FitTubeScale(const PiecePose &in fixedPose, const TrackJoint &in target,
+                  const TrackJoint &in entry, PiecePose &inout scaled, bool quarterTurn = false)
+{
+    double diameter = target.shellDiameter * ScaleSeamVector(fixedPose, target.across).Size() / entry.shellDiameter;
+    double depth = target.shellDiameter * ScaleSeamVector(fixedPose, target.outward.Cross(target.across).Unit()).Size() / entry.shellDiameter;
+    if (quarterTurn)
+    {
+        double swap = diameter;
+        diameter = depth;
+        depth = swap;
+    }
+    if (Math::abs(entry.outward.y) > .99999)
+    {
+        scaled.sx = diameter;
+        scaled.sz = depth;
+    }
+    else if (Math::abs(entry.outward.z) > .99999)
+    {
+        scaled.sx = depth;
+        scaled.sy = diameter;
+    }
+    else
+    {
+        scaled.sy = diameter;
+        scaled.sz = depth;
+        if (Math::abs(entry.outward.z) > .00001) scaled.sx = depth;
+    }
+    return ValidTrackScale(scaled);
+}
+
 bool FitTrackJoint(const PiecePose &in fixedPose, const TrackJoint &in target, const PiecePose &in moving,
-                   const TrackJoint &in entry, bool resize, PiecePose &out result)
+                   const TrackJoint &in entry, bool resize, PiecePose &out result, int turn = 0)
 {
     PiecePose scaled = moving;
+    if (target.roundMouth && entry.roundMouth)
+    {
+        if (resize && !FitTubeScale(fixedPose, target, entry, scaled)) return false;
+        return FitTrackJoint(fixedPose, TubeCenter(target), scaled, TubeCenter(entry), false, result);
+    }
     if (resize && !FitTrackScale(fixedPose, target, entry, scaled)) return false;
     SeamFrame anchor = WorldSeamFrame(fixedPose, target);
-    SeamFrame destination(anchor.forward * -1, anchor.right * -1);
+    // Rotate the world frame after scaling, so a tilted, stretched tube
+    // keeps its tangent when the opening turns through a quarter circle.
+    SeamVector across = anchor.right;
+    if (turn == 1) across = anchor.up;
+    if (turn == 2) across = anchor.right * -1;
+    if (turn == 3) across = anchor.up * -1;
+    SeamFrame destination(anchor.forward * -1, across * -1);
     SeamFrame source = ScaledSeamFrame(scaled, entry);
     SeamFrame rotation(destination.Rotate(source.Unrotate(SeamVector(1, 0, 0))),
                        destination.Rotate(source.Unrotate(SeamVector(0, 1, 0))));
@@ -432,6 +507,8 @@ bool FitTrackJoint(const PiecePose &in fixedPose, const TrackJoint &in target, c
 bool TrackJointsClose(const PiecePose &in anchor, const TrackJoint &in a,
                       const PiecePose &in piece, const TrackJoint &in b)
 {
+    if (a.roundMouth && b.roundMouth)
+        return TrackJointsClose(anchor, TubeCenter(a), piece, TubeCenter(b));
     return (WorldSeamPoint(anchor, a) - WorldSeamPoint(piece, b)).Size() < 5 &&
            WorldSeamFrame(anchor, a).forward.Dot(WorldSeamFrame(piece, b).forward) < -.99;
 }
