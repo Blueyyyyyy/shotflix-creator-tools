@@ -1,5 +1,5 @@
 [Setting name="ShotFlix Creator Tools Info"
-description="Alpha build. Shows the guide for Box Select, Build Inspector, Track Notes, Prefabs, Snap Pieces, and Extend Build."]
+description="This is an Alpha build and a work in progress. There will be bugs. If you find one, message or tag me on Discord @Shotflix."]
 bool showCreatorToolsInfo = false;
 
 const string creatorToolsRepository = "https://github.com/Blueyyyyyy/shotflix-creator-tools";

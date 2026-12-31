@@ -4,7 +4,7 @@ I made Creator Tools for map builders in Ballest of Them All. Use it to select p
 
 ## Alpha build
 
-I’m releasing Creator Tools as an alpha so builders can try it on their own tracks. Save a copy of your map before testing a new layout. A snap can line up the connection points and still leave a lip at the sides. Ride the join near both edges before publishing.
+This is an Alpha build and a work in progress. There will be bugs. If you find one, message or tag me on Discord @Shotflix. Save a copy of your map before testing a new layout. A snap can line up the connection points and still leave a lip at the sides. Ride the join near both edges before publishing.
 
 ## Installation
 
