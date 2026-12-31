@@ -754,7 +754,38 @@ void UpdateDeconstruction()
         "Deconstruction was incomplete. Use the editor's undo history to revert.";
 }
 
+UI::Window@ pasteNotice;
+UI::Text@ pasteNoticeText;
+double pasteNoticeUntil;
+int pasteNoticeHistory;
+
+void ShowPasteUndo(uint steps)
+{
+    if (pasteNotice is null)
+    {
+        @pasteNotice = UI::CreateWindow();
+        pasteNotice.SetAnchor(.5f, .12f);
+        pasteNotice.SetPivot(.5f, 0);
+        pasteNotice.SetBlocksClicks(false);
+        pasteNotice.SetPadding(12, 8);
+        pasteNotice.SetBackground(.014f, .021f, .030f, .97f);
+        @pasteNoticeText = pasteNotice.AddText("", 15);
+        pasteNoticeText.SetWidth(440);
+        pasteNoticeText.SetWrap(true);
+    }
+    pasteNoticeText.text = "Group paste repaired." + CreatorUndoHint(steps);
+    pasteNoticeUntil = Host::Time() + 6;
+    pasteNoticeHistory = Editor::HistoryMoves();
+    pasteNotice.visible = true;
+}
+
 array<int> pasteSource, beforePaste;
+class RepairedPaste
+{
+    array<int> pieces;
+    double offset;
+}
+array<RepairedPaste> repairedPastes;
 array<PiecePose> pastePoses;
 int pasteMap = -1;
 double pasteUntil, pasteOffset;
@@ -763,6 +794,30 @@ string pasteSnapshot, pasteFile;
 array<int> pasteOriginal, pasteReplacement;
 int pastePhase;
 double pasteShift;
+
+void RememberRepairedPaste(const array<int> &in pieces)
+{
+    RepairedPaste copy;
+    copy.pieces = pieces;
+    copy.offset = pasteShift;
+    repairedPastes.insertLast(copy);
+}
+
+// Undo can remove the most recent copy and select the preceding one.
+// Reuse the vacant slot, and only accept groups created by this copy action.
+bool FindPastePosition(const array<int> &in prior)
+{
+    pasteOffset = 0;
+    bool known = SamePieceSelection(pasteSource, prior);
+    for (uint i = 0; i < repairedPastes.length(); i++)
+    {
+        RepairedPaste@ copy = repairedPastes[i];
+        if (beforePaste.find(copy.pieces[0]) < 0) continue;
+        if (copy.offset > pasteOffset) pasteOffset = copy.offset;
+        if (!known && SamePieceSelection(copy.pieces, prior)) known = true;
+    }
+    return known;
+}
 
 void FinishPasteRepair(bool success)
 {
@@ -788,7 +843,11 @@ void UpdatePasteRepair()
         string pasted = ReadPlacedSnapshot(pasteFile, pasteOriginal.length());
         if (pasted == "" || SamePrefabItemStates(pasteSnapshot, pasted))
         {
-            if (pasted != "" && Editor::MoveSelection(0, pasteShift, 0)) pasteOffset = pasteShift;
+            if (pasted != "" && Editor::MoveSelection(0, pasteShift, 0))
+            {
+                RememberRepairedPaste(pasteOriginal);
+                ShowPasteUndo(2);
+            }
             FinishPasteRepair(true);
             return;
         }
@@ -845,12 +904,17 @@ void UpdatePasteRepair()
     }
     DeletePrefabPieces(pasteOriginal);
     Editor::Select(pasteReplacement);
-    pasteOffset = pasteShift;
+    RememberRepairedPaste(pasteReplacement);
+    ShowPasteUndo(5);
     FinishPasteRepair(true);
 }
 
 void ObserveGroupPaste(bool editing)
 {
+    if (pasteNotice !is null && pasteNotice.visible &&
+        (!editing || pasteMap != Host::MapNumber() || Editor::HistoryMoves() != pasteNoticeHistory ||
+         Host::Time() >= pasteNoticeUntil))
+        pasteNotice.visible = false;
     if (pastePhase != 0)
     {
         if (editing && pasteMap == Host::MapNumber()) UpdatePasteRepair();
@@ -875,6 +939,7 @@ void ObserveGroupPaste(bool editing)
     {
         pasteSnapshot = "";
         pasteUntil = pasteOffset = 0;
+        repairedPastes.resize(0);
         pasteSource = Editor::Selection();
         pasteMap = Host::MapNumber();
         if (pasteSource.length() < 2 || pasteSource.length() > 100 || Editor::SelectionGroupName() == "")
@@ -886,32 +951,50 @@ void ObserveGroupPaste(bool editing)
                 pasteSource.resize(0);
                 return;
             }
-        if (!pasteSource.isEmpty())
-        {
-            string file = NewCreatorPrefabName(temporaryCreatorPrefix);
-            pasteSnapshot = ReadPlacedSnapshot(file, pasteSource.length());
-            FinishTemporaryPrefab(file, "");
-        }
     }
     if (pasteSource.isEmpty() || pasteMap != Host::MapNumber()) return;
     if (ctrl && Input::Pressed(Input::Key(86)))
     {
-        beforePaste = Editor::Selection();
+        pasteUntil = 0;
+        pasteSnapshot = "";
+        beforePaste = Editor::Pieces();
+        array<int>@ prior = Editor::Selection();
+        bool restoreSelection = !SamePieceSelection(pasteSource, prior);
+        if (!FindPastePosition(prior)) return;
+        for (uint i = 0; i < pasteSource.length(); i++)
+        {
+            PiecePose source;
+            if (beforePaste.find(pasteSource[i]) < 0 || !ReadPiecePose(pasteSource[i], source) ||
+                !SamePrefabPose(pastePoses[i], source, 0, 0, 0)) return;
+        }
+        // Repeated pastes leave the last copy selected. Export the actual source, then restore that copy.
+        if (restoreSelection) Editor::Select(pasteSource);
+        if (!SamePieceSelection(pasteSource, Editor::Selection()) || Editor::SelectionGroupName() == "")
+        {
+            if (restoreSelection) Editor::Select(prior);
+            return;
+        }
+        string file = NewCreatorPrefabName(temporaryCreatorPrefix);
+        pasteSnapshot = ReadPlacedSnapshot(file, pasteSource.length());
+        if (restoreSelection) Editor::Select(prior);
+        FinishTemporaryPrefab(file, "");
+        if (pasteSnapshot == "") return;
         pasteUntil = Host::Time() + 2.5;
+        return;
     }
     if (pasteUntil <= Host::Time()) return;
-    // Resolve dormant actors before reading a newly pasted group.
-    Editor::Pieces();
     array<int>@ selected = Editor::Selection();
     if (selected.length() != pasteSource.length() || Editor::SelectionGroupName() == "") return;
+    for (uint i = 0; i < selected.length(); i++)
+        if (beforePaste.find(selected[i]) >= 0) return;
+    pasteUntil = 0;
     array<PiecePose> copies(selected.length());
     for (uint i = 0; i < selected.length(); i++)
     {
         PiecePose source;
-        if (beforePaste.find(selected[i]) >= 0 || beforePaste.find(selected[i]) >= 0 || pasteSource.find(selected[i]) >= 0 || !ReadPiecePose(selected[i], copies[i]) ||
+        if (!ReadPiecePose(selected[i], copies[i]) ||
             !ReadPiecePose(pasteSource[i], source) || !SamePrefabPose(pastePoses[i], source, 0, 0, 0)) return;
     }
-    pasteUntil = 0;
     // A rotated, non-uniformly scaled group can drift on native paste.
     // Confirm every member's class and proximity before repairing it.
     array<bool> matched(copies.length());
@@ -949,11 +1032,6 @@ void ObserveGroupPaste(bool editing)
         if (bounds.y + radius > right) right = bounds.y + radius;
     }
     double spacing = pasteOffset + right - left + 100;
-    if (pasteSnapshot == "")
-    {
-        if (Editor::MoveSelection(0, spacing, 0)) pasteOffset = spacing;
-        return;
-    }
     pasteOriginal = selected;
     pasteShift = spacing;
     pasteFile = NewCreatorPrefabName(temporaryCreatorPrefix);

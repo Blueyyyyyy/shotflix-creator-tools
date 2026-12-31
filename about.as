@@ -1,5 +1,5 @@
 [Setting name="ShotFlix Creator Tools Info"
-description="Shows the guide for Box Select, Build Inspector, Track Notes, Prefabs, Snap Pieces, and Extend Build."]
+description="Alpha build. Shows the guide for Box Select, Build Inspector, Track Notes, Prefabs, Snap Pieces, and Extend Build."]
 bool showCreatorToolsInfo = false;
 
 const string creatorToolsRepository = "https://github.com/Blueyyyyyy/shotflix-creator-tools";
@@ -37,6 +37,8 @@ void BuildCreatorToolsInfo()
 
     int guide = builderKitInfo.StartView();
     builderKitInfo.SetScrolling(guide, true);
+    AddCreatorToolsInfoRow("Alpha build", 17);
+    AddCreatorToolsInfoRow("Creator Tools is still in testing. Save a copy of your map before making big changes. Playtest snapped joins, especially where a flat track meets a half-pipe.");
     AddCreatorToolsInfoRow("Press F2 to open or hide Creator Tools.");
 
     AddCreatorToolsInfoRow("Box Select", 17);

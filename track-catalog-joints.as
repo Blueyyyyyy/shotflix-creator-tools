@@ -5,6 +5,18 @@ void BuildAdditionalTrackJoints()
         TrackJoint(SeamVector(-498.99, 107.12, -87.64), -30, 145, 185.1, 125),
         TrackJoint(SeamVector(498.99, 107.12, -87.64), -30, 35, 185.1, 125)
     });
+    // The hump's end faces are banked in opposite directions. Use the actual
+    // riding edge and a small inset to close the collision seam after resizing.
+    TrackPart@ hump = trackParts[trackParts.length() - 1];
+    for (int i = 0; i < 2; i++)
+    {
+        TrackJoint edge = hump.End(i);
+        SeamVector up = edge.outward.Cross(edge.across).Unit();
+        edge.edge = edge.edge + up * 4.03 - edge.outward * .35;
+        edge.across = (edge.across + up * (i == 0 ? -.1695 : .1695)).Unit();
+        if (i == 0) hump.first = edge;
+        else hump.second = edge;
+    }
     AddCatalogTrackPart("/Game/LevelEditor/PackageAssets/BallestAssets/MapPieces/Bevel/Normal/HalfDepth/Bevel_Half_SteepCornerHump.Bevel_Half_SteepCornerHump_C", 0, {
         TrackJoint(SeamVector(-494.35, -32.445, -142.27), -45, 180, 185.11, 125),
         TrackJoint(SeamVector(494.35, -32.445, -142.27), -45, 0, 185.11, 125)
@@ -17,6 +29,17 @@ void BuildAdditionalTrackJoints()
         TrackJoint(SeamVector(-426.7, 108.9, 186.6), 30, 145, 185.11, 125),
         TrackJoint(SeamVector(426.7, 108.9, 186.6), 30, 35, 185.11, 125)
     });
+    // The scoop banks in the opposite direction to the shallow corner hump.
+    TrackPart@ cornerScoop = trackParts[trackParts.length() - 1];
+    for (int i = 0; i < 2; i++)
+    {
+        TrackJoint edge = cornerScoop.End(i);
+        SeamVector normal = edge.outward.Cross(edge.across).Unit();
+        edge.edge = edge.edge + normal * .683 + edge.outward * .35;
+        edge.across = (edge.across + normal * (i == 0 ? .1695 : -.1695)).Unit();
+        if (i == 0) cornerScoop.first = edge;
+        else cornerScoop.second = edge;
+    }
     AddCatalogTrackPart("/Game/LevelEditor/PackageAssets/BallestAssets/MapPieces/Bevel/Normal/FullDepth/Bevel_Full_StubKicker.Bevel_Full_StubKicker_C", 0, {
         TrackJoint(SeamVector(-211.46, 0, 435.78), 0, 180, 370.22, 235),
         TrackJoint(SeamVector(231.48, 0, 0), -90, 0, 370.22, 210)
@@ -49,6 +72,13 @@ void BuildAdditionalTrackJoints()
     // The inner riding face turns back toward the entrance.
     TrackPart@ scoop = trackParts[trackParts.length() - 1];
     scoop.first.across = SeamVector(0, 1, 0);
+    // The return lip is tilted across the lane and pitches down toward the exit.
+    TrackJoint lip = scoop.second;
+    SeamVector up = lip.outward.Cross(lip.across).Unit();
+    lip.edge = lip.edge + up * 3.065 - lip.outward * .55;
+    lip.across = (lip.across + up * .0096).Unit();
+    lip.outward = (lip.outward - up * .0246).Unit();
+    scoop.second = lip;
     for (int i = 0; i <= 24; i++)
     {
         double angle = i * (174.35 / 24) * seamRadians;
@@ -72,6 +102,24 @@ void BuildAdditionalTrackJoints()
         TrackJoint(SeamVector(-426.2, 36.56, 268.52), 45, -158.5, 370.22, 235),
         TrackJoint(SeamVector(500, 0, 117.5), 0, 0, 370.22, 235)
     });
+    // The side kickers have a narrow, banked riding lane offset from the end cap.
+    // Fit the lane rather than the surrounding bevel, which drops away at the edges.
+    for (int i = 0; i < 2; i++)
+    {
+        TrackPart@ kicker = trackParts[trackParts.length() - 2 + i];
+        TrackJoint edge = kicker.first;
+        SeamVector normal = edge.outward.Cross(edge.across).Unit();
+        double side = i == 0 ? 1 : -1;
+        edge.edge = edge.edge + normal * (i == 0 ? 0 : .7) - edge.outward * (i == 0 ? .35 : 1.1);
+        edge.outward = (edge.outward - edge.across * (side * .08) - normal * .17).Unit();
+        edge.across = (edge.across + edge.outward * (side * .08) + normal * (side * .108)).Unit();
+        edge.edge = edge.edge + edge.across * (i == 0 ? -32 : 55) - edge.outward * (i == 0 ? .24 : .53);
+        edge.width = 160;
+        SeamVector rise = edge.outward.Cross(edge.across).Unit();
+        edge.outward = (edge.outward + rise * .037).Unit();
+        edge.across = (edge.across + edge.outward * (side * .0132)).Unit();
+        kicker.first = edge;
+    }
     AddCatalogTrackPart("/Game/LevelEditor/PackageAssets/BallestAssets/MapPieces/Bevel/Normal/FullDepth/Bevel_Full_RingScoop.Bevel_Full_RingScoop_C", 0, {
         TrackJoint(SeamVector(-846, 0, 96.66), 0, 180, 185, 125),
         TrackJoint(SeamVector(846, 0, 96.66), 0, 0, 185, 125),
@@ -102,6 +150,18 @@ void BuildAdditionalTrackJoints()
         TrackJoint(SeamVector(0, -500, -328.9), 0, -90, 1000, 39),
         TrackJoint(SeamVector(0, 352.82, 500), 90, 90, 1000, 39)
     });
+    // Each end of the scoop has a shallow crown. Center the join between
+    // the middle and outer riding lanes, and follow the tangent at the lip.
+    TrackPart@ corner = trackParts[trackParts.length() - 1];
+    for (int i = 0; i < 2; i++)
+    {
+        TrackJoint edge = corner.End(i);
+        SeamVector normal = edge.outward.Cross(edge.across).Unit();
+        edge.edge = edge.edge - normal * 2.45 + edge.outward * .18;
+        edge.outward = (edge.outward - normal * (i == 0 ? .075 : .08)).Unit();
+        if (i == 0) corner.first = edge;
+        else corner.second = edge;
+    }
     AddCatalogTrackPart("/Game/LevelEditor/PackageAssets/MultiplayerLevelEditor/ExampleObjects/BallestPieces/Bevel/BP_Bevel_Full_Cap.BP_Bevel_Full_Cap_C", 0, {
         TrackJoint(SeamVector(175, 0, 62.5), 0, 0, 370.22, 250)
     });
@@ -179,6 +239,11 @@ void BuildAdditionalTrackJoints()
         TrackJoint(SeamVector(-900.315, -372.925, 199.8), 0, -135, 500, 200),
         TrackJoint(SeamVector(900.315, -372.925, 199.8), 0, -45, 500, 200)
     });
+    // The two end caps are slightly asymmetric. Align the crown to each
+    // measured end plane instead of assuming the same arc radius at both ends.
+    TrackPart@ rounded = trackParts[trackParts.length() - 1];
+    rounded.first.edge = rounded.first.edge - rounded.first.outward * 3.32;
+    rounded.second.edge = rounded.second.edge - rounded.second.outward * .68;
     AddCatalogTrackPart("/Game/LevelEditor/PackageAssets/BallestAssets/MapPieces/Bevel/Normal/FullDepth/Bevel_Full_Ring.Bevel_Full_Ring_C", 0, {
         TrackJoint(SeamVector(-780, 0, 117.5), 0, 180, 500, 125),
         TrackJoint(SeamVector(780, 0, 117.5), 0, 0, 500, 125),

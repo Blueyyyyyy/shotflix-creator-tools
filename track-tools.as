@@ -26,6 +26,143 @@ void BuildTrackTab()
     kit.NewRow();
 }
 
+UI::Button@ seamLock;
+int seamLockPiece = -1;
+int seamLockAnchor = -1;
+int seamLockHistory;
+PiecePose seamLockPose, seamLockFixed;
+TrackJoint seamLockEntry, seamLockTarget;
+TrackPart seamLockPart;
+array<int> seamLockScan;
+uint seamLockIndex;
+
+void ClearSeamLock()
+{
+    seamLockPiece = seamLockAnchor = -1;
+    seamLockScan.resize(0);
+    if (seamLock !is null) seamLock.label = "Lock seam";
+    if (seamStatus !is null) seamStatus.text = "";
+}
+
+void StartSeamLock()
+{
+    if (seamLockPiece >= 0)
+    {
+        ClearSeamLock();
+        seamStatus.text = "Seam unlocked.";
+        return;
+    }
+    array<int>@ selected = Editor::Selection();
+    if (selected.length() != 1 || !ReadTrackPart(selected[0], seamLockPose, seamLockPart) ||
+        seamLockPart.EndCount() == 0 || seamLockPart.curveSource >= 0)
+    {
+        seamStatus.text = "Select one connected track piece. For multiple joins, set the anchor first.";
+        return;
+    }
+    seamLockPiece = selected[0];
+    seamLockHistory = Editor::HistoryMoves();
+    seamLockIndex = 0;
+    if (trackAnchorPinned && trackAnchor != seamLockPiece) seamLockScan = {trackAnchor};
+    else seamLockScan = Editor::Pieces();
+    seamLock.label = "Cancel lock";
+    seamStatus.text = "Finding the connected edge...";
+}
+
+void FindSeamLock()
+{
+    for (int n = 0; n < 32 && seamLockIndex < seamLockScan.length(); n++)
+    {
+        int id = seamLockScan[seamLockIndex++];
+        PiecePose pose;
+        TrackPart part;
+        if (id == seamLockPiece || !ReadTrackPart(id, pose, part) || part.curveSource >= 0) continue;
+        for (int i = 0; i < part.EndCount(); i++)
+            for (int j = 0; j < seamLockPart.EndCount(); j++)
+            {
+                TrackJoint target = part.End(i), entry = seamLockPart.End(j);
+                TrackJoint fixedFace, movingFace;
+                if (!ResolveRidingPair(pose, part, target, seamLockPose, seamLockPart, entry, fixedFace, movingFace)) continue;
+                if (seamLockAnchor >= 0)
+                {
+                    ClearSeamLock();
+                    seamStatus.text = "More than one edge is connected. Set the anchor first.";
+                    return;
+                }
+                seamLockAnchor = id;
+                seamLockFixed = pose;
+                seamLockTarget = fixedFace;
+                seamLockEntry = movingFace;
+            }
+    }
+    if (seamLockIndex < seamLockScan.length()) return;
+    seamLockScan.resize(0);
+    if (seamLockAnchor < 0)
+    {
+        ClearSeamLock();
+        seamStatus.text = "No connected edge found. Snap the piece first.";
+        return;
+    }
+    seamLock.label = "Unlock seam";
+    seamStatus.text = "Seam locked. Rotate or resize the selected piece. Moving it releases the lock.";
+}
+
+void UpdateSeamLock(bool editing)
+{
+    if (seamLockPiece < 0) return;
+    if (!editing || trackPlanMode != 0 || indexingMode != 0 || Editor::HistoryMoves() != seamLockHistory ||
+        Editor::PieceClass(seamLockPiece) != seamLockPose.kind ||
+        (seamLockAnchor >= 0 && !SameTrackPose(seamLockAnchor, seamLockFixed)))
+    {
+        ClearSeamLock();
+        return;
+    }
+    if (Input::Down(Input::MouseLeft) || Editor::Typing() || Plugins::ManagerShown()) return;
+    array<int>@ selected = Editor::Selection();
+    if (selected.length() != 1 || selected[0] != seamLockPiece)
+    {
+        ClearSeamLock();
+        return;
+    }
+    if (!seamLockScan.isEmpty())
+    {
+        FindSeamLock();
+        return;
+    }
+    PiecePose pose;
+    if (seamLockAnchor < 0 || !ReadPiecePose(seamLockPiece, pose) || !ValidTrackScale(pose))
+    {
+        ClearSeamLock();
+        return;
+    }
+    if (SameTrackTransform(pose, seamLockPose)) return;
+    PiecePose translated = seamLockPose;
+    translated.x = pose.x;
+    translated.y = pose.y;
+    translated.z = pose.z;
+    if (SameTrackTransform(pose, translated))
+    {
+        ClearSeamLock();
+        seamStatus.text = "Seam released by moving the piece.";
+        return;
+    }
+    SeamVector offset = WorldSeamPoint(seamLockFixed, seamLockTarget) - WorldSeamPoint(pose, seamLockEntry);
+    if (offset.Size() > .01)
+    {
+        bool step = Editor::BeginUndoStep("Keep seam attached");
+        bool moved = step && Editor::SetLocation(seamLockPiece, pose.x + offset.x, pose.y + offset.y, pose.z + offset.z);
+        if (step) Editor::EndUndoStep();
+        if (!moved || !ReadPiecePose(seamLockPiece, pose) ||
+            (WorldSeamPoint(pose, seamLockEntry) - WorldSeamPoint(seamLockFixed, seamLockTarget)).Size() > .08)
+        {
+            ClearSeamLock();
+            seamStatus.text = "The editor could not keep this seam attached.";
+            return;
+        }
+    }
+    seamLockPose = pose;
+    seamLockHistory = Editor::HistoryMoves();
+}
+
 void BuildSeamPage()
 {
     @seamExtendTab = kit.AddButton("Extend Build");
@@ -38,6 +175,9 @@ void BuildSeamPage()
     @seamSnap = kit.AddButton("Preview Snap");
     @seamRotate = kit.AddButton("Rotate");
     seamRotate.SetTooltip("Turn one piece at its seam. Select it with an anchor to change endpoints.");
+    kit.NewRow();
+    @seamLock = kit.AddButton("Lock seam");
+    seamLock.SetTooltip("Keep the selected piece attached during rotation or resizing. Move it to release.");
     kit.NewRow();
     @seamApply = kit.AddButton("Apply Snap");
     @seamCancel = kit.AddButton("Cancel Preview");
@@ -98,8 +238,12 @@ PiecePose StagedTrackPose(uint index)
     return pose;
 }
 
+bool mixedPipeEntry, fixedPipeEntry;
+
 void ClearTrackPlan()
 {
+    mixedPipeEntry = false;
+    fixedPipeEntry = false;
     indexingMode = 0;
     rotationBlocked = false;
     extensionGenerating = false;
@@ -134,6 +278,7 @@ void ClearTrackPlan()
 
 void ResetTrackTools()
 {
+    ClearSeamLock();
     ClearTrackPlan();
     trackAnchor = -1;
     trackAnchorPinned = false;
@@ -359,24 +504,100 @@ bool wasPreviewingRotation, rotationBlocked;
 int rotationCursor, rotationRemaining, rotationPreviewIndex = -1;
 int rotationMoving, rotationAnchor;
 
-TrackJoint RotationRidingJoint(const PiecePose &in pose, const TrackPart &in part, const TrackJoint &in edge)
+TrackJoint OppositeRidingJoint(const TrackPart &in part, const TrackJoint &in edge)
 {
     TrackJoint face = edge;
-    // A flipped solid bevel rides on the opposite face. The catalog edge
-    // describes the original top, so use the other face for the flipped seam.
     bool deck = part.kind.findFirst("Bevel") >= 0 || part.kind.findFirst("BP_Ramp_") == 0 ||
                 part.kind.findFirst("BP_Track_") == 0;
-    if (part.profile == 0 && deck && WorldSeamFrame(pose, edge).up.z < -.15)
-        face.edge = edge.edge - edge.outward.Cross(edge.across).Unit() * edge.height;
+    SeamVector normal = edge.outward.Cross(edge.across).Unit();
+    // These undersides rise away from the joint. Align their tangent as
+    // well as the contact point so the rolled piece does not form a step.
+    if (part.kind == "Bevel_Full_RingScoop_C" || part.kind == "BP_GlossyRed_EquilateralWedge_C")
+    {
+        bool ring = part.kind == "Bevel_Full_RingScoop_C";
+        face.edge = edge.edge - normal * (ring ? 169.09 : .1);
+        face.outward = (edge.outward + normal * (ring ? 1 : 1.73205)).Unit();
+        return face;
+    }
+
+    // A rolled tube rides on its outer wall. The mouth radius is not the
+    // thickness of the wall. The funnel widens at its second end.
+    double depth = 0;
+    // Tall bevels use the deck thickness for sizing, but their foundations
+    // extend much farther below the deck. Use the measured base for a roll.
+    if (part.kind == "Bevel_Tall_CornerStraight_C" || part.kind == "Bevel_Tall_SheerStraight_C")
+        depth = 5118.5;
+    else if (part.kind == "Bevel_Tall_StraightWall_C")
+        depth = 6980.5;
+    else if (part.kind == "Bevel_Tall_Branch_C")
+        depth = 5041.5;
+    else if (part.kind == "Bevel_Tall_Cap_C")
+        depth = 5212.5;
+    else if (part.kind == "Bevel_Tall_CornerConcave_C")
+        depth = 5121.5;
+    else if (part.kind == "Bevel_Tall_Podium_C")
+        depth = 5085.5;
+    else if (part.kind == "Bevel_Tall_Ring_C")
+        depth = 7178.5;
+    else if (part.kind == "BP_Pipe_Tube1_C")
+        depth = 100;
+    else if (part.profile == 5 && part.kind.findFirst("BP_GlossyRed_") == 0)
+        depth = part.kind == "BP_GlossyRed_Tube_Funnel_C" && edge.width > 300 ? 11.6 : 7.5;
+    else if (part.kind == "MP_SM_CornerScoop_C")
+        depth = edge.outward.z > .5 ? 37.1 : 33.9;
+    else if (part.kind == "MP_TunnelHalf_C")
+        depth = 96;
+    else if (part.kind == "Bevel_Full_Ring_C")
+        depth = 235;
+    else if (part.kind == "BP_Ramp_Round_CurveUp_C" || part.kind == "BP_Ramp_Round_CurveDown_C")
+        depth = 198.2;
+    else if (part.kind == "BP_Track_Round_Curve_C")
+        depth = 198.25;
+    else if (part.kind == "BP_Track_Round_Straight_C")
+        depth = 149.56;
+    else if (part.kind.findFirst("BP_Pipe_Quarter_") == 0)
+        depth = 100;
+    else if (part.kind.findFirst("BP_Pipe_Half") == 0 || part.profile == 0 && deck)
+        depth = edge.height;
+    if (depth > 0)
+        face.edge = edge.edge - edge.outward.Cross(edge.across).Unit() * depth;
     return face;
+}
+
+TrackJoint RotationRidingJoint(const PiecePose &in pose, const TrackPart &in part, const TrackJoint &in edge)
+{
+    if (WorldSeamFrame(pose, edge).up.z >= -.15) return edge;
+    return OppositeRidingJoint(part, edge);
+}
+
+bool ResolveRidingPair(const PiecePose &in anchor, const TrackPart &in fixedPart, const TrackJoint &in target,
+                       const PiecePose &in pose, const TrackPart &in part, const TrackJoint &in entry,
+                       TrackJoint &out fixedFace, TrackJoint &out movingFace)
+{
+    fixedFace = target;
+    movingFace = entry;
+    if (TrackJointsClose(anchor, fixedFace, pose, movingFace)) return true;
+    fixedFace = RotationRidingJoint(anchor, fixedPart, target);
+    movingFace = RotationRidingJoint(pose, part, entry);
+    if (TrackJointsClose(anchor, fixedFace, pose, movingFace)) return true;
+
+    // A vertical join has no reliable world-up direction. When the normals
+    // oppose each other, check which underside actually meets the other edge.
+    if (WorldSeamFrame(anchor, target).up.Dot(WorldSeamFrame(pose, entry).up) > -.99) return false;
+    TrackJoint reverseFixed = OppositeRidingJoint(fixedPart, target);
+    TrackJoint reverseMoving = OppositeRidingJoint(part, entry);
+    double fixedGap = (WorldSeamPoint(anchor, reverseFixed) - WorldSeamPoint(pose, entry)).Size();
+    double movingGap = (WorldSeamPoint(anchor, target) - WorldSeamPoint(pose, reverseMoving)).Size();
+    fixedFace = fixedGap < movingGap ? reverseFixed : target;
+    movingFace = fixedGap < movingGap ? entry : reverseMoving;
+    return TrackJointsClose(anchor, fixedFace, pose, movingFace);
 }
 
 bool RotationJointsMeet(const PiecePose &in anchor, const TrackPart &in fixedPart, const TrackJoint &in target,
                         const PiecePose &in pose, const TrackPart &in part, const TrackJoint &in entry)
 {
-    if (TrackJointsClose(anchor, target, pose, entry)) return true;
-    return TrackJointsClose(anchor, RotationRidingJoint(anchor, fixedPart, target),
-                            pose, RotationRidingJoint(pose, part, entry));
+    TrackJoint fixedFace, movingFace;
+    return ResolveRidingPair(anchor, fixedPart, target, pose, part, entry, fixedFace, movingFace);
 }
 
 void RecordRotationConnections(int id, const PiecePose &in pose, const TrackPart &in part)
@@ -429,8 +650,8 @@ void AddRotationOption(JoinedTrackPort@ connection, int port, int entry, bool ro
 {
     TrackJoint target = RotationRidingJoint(connection.pose, connection.part, connection.part.End(port));
     TrackJoint edge = rotationPart.End(entry);
-    if (roll && WorldSeamFrame(rotationSource, edge).up.Dot(WorldSeamFrame(connection.pose, target).up) >= 0)
-        target.across = target.across * -1;
+    bool turnOver = roll && WorldSeamFrame(rotationSource, edge).up.Dot(WorldSeamFrame(connection.pose, target).up) >= 0;
+    if (turnOver) target.across = target.across * -1;
     PiecePose pose;
     if (rotationPart.curveSource >= 0 || roll)
     {
@@ -439,11 +660,14 @@ void AddRotationOption(JoinedTrackPort@ connection, int port, int entry, bool ro
         if (Math::abs(JointWidth(connection.pose, target) - JointWidth(rotationSource, edge)) > before + .05) return;
     }
     if (!FitTrackJoint(connection.pose, target, rotationSource, edge, rotationPart.curveSource < 0 && !roll, pose)) return;
+    // A vertical anchor has no useful world-Z test for its riding face.
+    // The roll reverses the local normal, even on a wall or a steep ramp.
     TrackJoint riding = RotationRidingJoint(pose, rotationPart, edge);
-    SeamVector correction = WorldSeamPoint(pose, edge) - WorldSeamPoint(pose, riding);
-    pose.x += correction.x;
-    pose.y += correction.y;
-    pose.z += correction.z;
+    if (turnOver && WorldSeamFrame(connection.pose, connection.part.End(port)).up.z >= -.15)
+        riding = OppositeRidingJoint(rotationPart, edge);
+    PiecePose fitted;
+    if (!FitTrackJoint(connection.pose, target, pose, riding, false, fitted)) return;
+    pose = fitted;
     if (KnownRotation(pose) || !KeepsOtherConnections(connection.id, pose)) return;
     TrackRotation@ option = TrackRotation();
     @option.anchor = connection;
@@ -699,7 +923,9 @@ void UpdatePlannedTrackClearance()
         return;
     }
     seamApply.label = "Apply Snap";
-    TrackToolMessage("Preview ready. Check the riding edges, then apply or cancel.");
+    TrackToolMessage(fixedPipeEntry ? "Fixed pipe: raised sides can block entry. Check the edges or use the flat track as anchor." :
+                     mixedPipeEntry ? "Half-pipe entry fitted. Check the outer edges before applying." :
+                     "Preview ready. Check the riding edges, then apply or cancel.");
 }
 
 void PreviewSeamPlacement(int mode)
@@ -844,6 +1070,12 @@ void PreviewSeamPlacement(int mode)
         trackSourceCurves.insertLast(parts[nearest].curveData);
         trackBefore.insertLast(candidates[nearest]);
         AddTrackPlanPiece(after, parts[nearest]);
+        if ((root.part.profile == 0 && parts[nearest].profile == 1) ||
+            (root.part.profile == 1 && parts[nearest].profile == 0))
+        {
+            mixedPipeEntry = true;
+            if (root.part.profile == 1) fixedPipeEntry = true;
+        }
         root.Occupy(bestExit);
         SnapBranch@ attached = SnapBranch(after, parts[nearest]);
         MarkJoinedEnds(attached);
@@ -2207,6 +2439,8 @@ void UpdateTrackTools()
                 TrackToolMessage("Select one supported ramp, track, or pipe.");
             }
         }
+        seamLock.visible = trackPlanMode == 0 && indexingMode == 0;
+        if (seamLock.visible && seamLock.Clicked()) { StartSeamLock(); return; }
         if (seamSnap.Clicked()) { IndexOutsideJoins(1); return; }
         if (seamDraw.visible && seamDraw.Clicked())
         {

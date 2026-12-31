@@ -214,7 +214,7 @@ void BuildTrackJoints()
     trackParts.insertLast(TrackPart("BP_Track_Curve_Tiny1", 0,
         TrackJoint(SeamVector(93.23, -225.08, 100), 0, -45, 500, 100),
         TrackJoint(SeamVector(93.23, 225.08, 100), 0, 45, 500, 100)));
-    AddCurvePart("BP_Track_Curve1", 450.155, 186.46, -135, -45);
+    AddCurvePart("BP_Track_Curve1", 450.155, 186.46, 135, 45);
     AddCurvePart("BP_Track_Curve_Large1", 900.315, -372.925, -135, -45);
     AddDeckPart("BP_Ramp_Curve_Short1", -224.49, 144.65, 22.5, 224.49, 144.65, 22.5);
     AddDeckPart("BP_Ramp_Curve1", -468.11, 193.11, 22.5, 468.11, 193.11, 22.5);
@@ -228,6 +228,9 @@ void BuildTrackJoints()
     AddDeckPart("BP_Ramp_Kicker2", -500, 100, 0, 268.31, 368.31, 90);
     AddHalfPipePart("BP_Pipe_Half_Tiny1", 209.15);
     AddHalfPipePart("BP_Pipe_Half1", 368.31);
+    // The middle half-pipe's collision floor sits above the nominal 100-unit deck.
+    TrackPart@ halfPipe = trackParts[trackParts.length() - 1];
+    halfPipe.first.edge.z = halfPipe.second.edge.z = 100.52945;
     AddHalfPipePart("BP_Pipe_Half_Large1", 686.62);
     trackParts.insertLast(TrackPart("BP_Pipe_Quarter_Straight", 2,
         TrackJoint(SeamVector(-1000, -250, 100), 0, 180, 368.31, 268.31),
@@ -315,6 +318,45 @@ bool FitTrackScale(const PiecePose &in anchor, const TrackJoint &in target,
     double width = JointWidth(anchor, target);
     double current = JointWidth(result, entry);
     if (width < .001 || current < .001 || entry.height < .001) return false;
+
+    // The scoop's 39-unit lip is thin relative to its width. Scaling it to
+    // match a solid deck's thickness stretches the crown into a step.
+    // Match the entry width without squeezing the trough across its width
+    // alone. A narrow, deep half-pipe can stop an off-center ball at the lip.
+    bool flatApproach = anchor.kind == "BP_Track_Short1_C" || anchor.kind == "BP_Track_Mid1_C" ||
+                        anchor.kind == "BP_Track_Long1_C" || anchor.kind == "Bevel_Full_Straight_C" ||
+                        anchor.kind == "Bevel_Half_Straight_C";
+    bool smallerPipe = result.kind == "BP_Pipe_Half_Tiny1_C" || result.kind == "BP_Pipe_Half1_C";
+    if (smallerPipe && flatApproach)
+    {
+        result.sx *= width / current;
+        if (result.sz > result.sx * .20) result.sz = result.sx * .20;
+        return ValidTrackScale(result);
+    }
+    bool preservePipe = result.kind == "BP_Pipe_Half_Large1_C" &&
+                        (flatApproach || anchor.kind.findFirst("Bevel_Full_ShallowSideKicker_") == 0);
+    if (result.kind == "MP_SM_CornerScoop_C" || preservePipe)
+    {
+        double factor = width / current;
+        result.sx *= factor;
+        result.sy *= factor;
+        result.sz *= factor;
+        // A flat approach meets the entire lip, not just the centerline.
+        // Limit the entry rise to one tenth of the usable width. Preserve
+        // the user's shallower settings and the pipe's curved cross-section.
+        if (preservePipe && flatApproach && result.sz > result.sx * .20)
+            result.sz = result.sx * .20;
+        return ValidTrackScale(result);
+    }
+
+    // A following pipe needs the same cross-section as the entry, even
+    // when the first one has been lowered to meet a flat approach.
+    if ((smallerPipe || result.kind == "BP_Pipe_Half_Large1_C") && anchor.kind == result.kind)
+    {
+        result.sx = anchor.sx;
+        result.sz = anchor.sz;
+        return ValidTrackScale(result);
+    }
 
     // Lock the width first. Solve depth only on an axis that does not contribute to width.
     array<double> across = {entry.across.x, entry.across.y, entry.across.z};
@@ -604,8 +646,8 @@ bool ReadTrackObstacle(const string &in kind, const PiecePose &in pose, TrackObs
         {
             bool large = kind == "BP_Track_Curve_Large1_C";
             obstacle.curveRadius = large ? 1273.24 : 636.62;
-            obstacle.curveY = large ? -1273.24 : 636.62;
-            obstacle.curveDirection = SeamVector(0, large ? 1 : -1, 0);
+            obstacle.curveY = large ? -1273.24 : -636.62;
+            obstacle.curveDirection = SeamVector(0, 1, 0);
         }
     }
     return true;

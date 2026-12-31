@@ -2,9 +2,13 @@
 
 I made Creator Tools for map builders in Ballest of Them All. Use it to select pieces, clean up stacked duplicates, keep private track notes, save reusable builds, and snap or extend a track.
 
+## Alpha build
+
+I’m releasing Creator Tools as an alpha so builders can try it on their own tracks. Save a copy of your map before testing a new layout. A snap can line up the connection points and still leave a lip at the sides. Ride the join near both edges before publishing.
+
 ## Installation
 
-Creator Tools 0.1.13 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
+Creator Tools 0.1.14 requires Plugin Manager host 0.40.1 or later. For a manual install, put the plugin files, including `box-select.png`, directly in a folder named `shotflix-creator-tools` under `Ballest/Binaries/Win64/plugins`, then restart Ballest. Open a local map and press **F2** or click **creator tools** in the footer. Press **F2** again to hide the panel. Use **Minimize** to get the panel out of the way and **+** to restore it.
 
 Turn on **ShotFlix Creator Tools Info** in Plugin Manager Settings for a guide to the tools. The **Video Demonstrations at: GitHub** button below the guide title opens this repository. Turn the switch off to hide the guide.
 
@@ -66,6 +70,10 @@ Select the piece that should stay fixed and click **Set Anchor**. Select the pie
 
 Select a joined piece and click **Rotate** to preview another orientation at its current join. Select the joined piece and its anchor together to try a connection at another end. The tool uses the riding edges of supported ramps, tracks, pipes, wedges, and bent pieces to find a fit.
 
+Select one connected piece and click **Lock seam** to keep the join in place while you rotate or resize it. If the piece has more than one neighbor, use **Set Anchor** on the neighbor you want to keep fixed first. Moving the piece, changing the selection, or using Undo releases the lock.
+
+For a smoother entry into a half-pipe, set the flat track as the anchor. The pipe keeps its width and gets a shallower curve. Set the pipe as the anchor to keep its original shape. A deep pipe can stop the ball near the sides.
+
 https://github.com/user-attachments/assets/16d2bf29-2bee-478e-9e22-ab2654dddf90
 
 ### Extend Build
@@ -85,6 +93,12 @@ After extending, deconstructing, or applying a snap that resizes pieces, the pan
 Tag me in the Ballest of Them All Discord channel @Shotflix with your Plugin Manager version, the tab you were using, and the steps that reproduce the issue.
 
 ## Updates
+
+### 0.1.14
+
+- Added **Lock seam** for rotation and resizing with the gizmo.
+- Improved riding-edge alignment for Snap, Rotate, and Extend, including inverted joins and flat approaches to all three half-pipe sizes.
+- Fixed grouped prefab paste and undo handling. Added an alpha notice to the settings guide.
 
 ### 0.1.13
 
