@@ -72,7 +72,7 @@ Select a joined piece and click **Rotate** to preview another orientation at its
 
 For connected pipes and tubes, click **Rotate** to cycle through quarter-turns. Round openings stay centered. With open half-pipes and quarter-pipes, check the riding surface after turning the piece sideways.
 
-Select one connected piece and click **Lock seam** to keep the join in place while you rotate or resize it. If the piece has more than one neighbor, use **Set Anchor** on the neighbor you want to keep fixed first. Moving the piece, changing the selection, or using Undo releases the lock.
+Select one connected piece and click **Lock seam** to keep the join in place while you rotate or resize it. If the piece has more than one neighbor, use **Set Anchor** on the neighbor you want to keep fixed first. Moving the piece, changing the selection, or using Undo releases the lock. If Lock seam moves the piece to keep the join attached, press **Ctrl+Z** twice. The first press undoes the position correction and the second undoes the rotation or resize.
 
 For a smoother entry into a half-pipe, set the flat track as the anchor. The pipe keeps its width and gets a shallower curve. Set the pipe as the anchor to keep its original shape. A deep pipe can stop the ball near the sides.
 

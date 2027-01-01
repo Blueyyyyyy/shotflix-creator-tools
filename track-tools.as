@@ -103,7 +103,7 @@ void FindSeamLock()
         return;
     }
     seamLock.label = "Unlock seam";
-    seamStatus.text = "Seam locked. Rotate or resize the selected piece. Moving it releases the lock.";
+    seamStatus.text = "Seam locked. Rotate or resize the selected piece. Moving it releases the lock. If the lock shifts the piece, press Ctrl+Z twice to undo the edit.";
 }
 
 void UpdateSeamLock(bool editing)
