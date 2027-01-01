@@ -495,6 +495,7 @@ class TrackRotation
     JoinedTrackPort@ anchor;
     PiecePose pose;
     int entry, port;
+    bool sidewaysPipe = false;
 }
 
 array<JoinedTrackPort@> rotationConnections;
@@ -685,6 +686,7 @@ void AddRotationOption(JoinedTrackPort@ connection, int port, int entry, bool ro
             TrackRotation@ option = TrackRotation();
             @option.anchor = connection;
             option.pose = fitted;
+            option.sidewaysPipe = openPipe && turn % 2 == 1;
             option.port = port;
             option.entry = entry;
             rotationOptions.insertLast(option);
@@ -957,6 +959,11 @@ void UpdatePlannedTrackClearance()
     {
         seamApply.label = "Apply Rotation";
         TrackRotation@ option = rotationOptions[rotationPreviewIndex];
+        if (option.sidewaysPipe)
+        {
+            TrackToolMessage("Sideways pipe. The ends meet, but the riding surfaces turn 90 degrees. Check the join or rotate again.");
+            return;
+        }
         bool onlyOne = wasPreviewingRotation && SameTrackTransform(previousRotation, option.pose);
         bool staysInPlace = (SeamOrigin(rotationSource) - SeamOrigin(option.pose)).Size() < .1;
         TrackToolMessage(onlyOne && rotationOptions.length() == 1 ? "Only one alternate rotation. Apply it or cancel." :
